@@ -117,7 +117,8 @@ select.sel{width:100%;height:52px;border-radius:14px;background:var(--s2);border
 <script id="logic">
 (function (root) {
 'use strict';
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.1.0';
+var PROGRAM_VERSION = 2;
 var SCHEMA_VERSION = 1;
 var C = { BAR_KG: 15, BAR_INC: 2.5, BAR_MAX: 92.5, DB_MIN: 4, DB_MAX: 40, DB_STEP: 1.5, LASTRE_STEP: 2.5,
   WALL_MIN: 30, WALL_MAX: 45, WALL_STEP: 5, WALL_PLATE: 10, BILBO_MIN_REPS: 15, BILBO_INC: 2.5, BILBO_START_PCT: 0.5,
@@ -133,48 +134,63 @@ function X(id, name, type, sets, min, max, start, o) {
   return e;
 }
 var EXLIST = [
-  X('bilbo', 'Bilbo (press banca)', 'bilbo', 1, null, null, 52.5, { note: '1 serie al fallo técnico' }),
-  X('remo_mancuerna', 'Remo con mancuerna', 'dumbbell', 4, 8, 10, 26.5, { per_hand: true }),
-  X('press_inclinado_mancuernas', 'Press inclinado con mancuernas', 'dumbbell', 4, 8, 10, 23.5, { per_hand: true }),
-  X('elevaciones_laterales', 'Elevaciones laterales', 'dumbbell', 4, 12, 15, 10, { per_hand: true }),
-  X('pajaros', 'Pájaros', 'dumbbell', 3, 12, 15, 8.5, { per_hand: true }),
-  X('curl', 'Curl', 'dumbbell', 3, 8, 12, 14.5, { per_hand: true }),
-  X('extension_triceps', 'Extensión de tríceps', 'dumbbell', 3, 10, 12, 14.5, { per_hand: true }),
-  X('sentadilla', 'Sentadilla', 'barbell', 3, 6, 6, 85),
-  X('peso_muerto_rumano', 'Peso muerto rumano', 'barbell', 3, 8, 8, 70),
-  X('puente_gluteo_barra', 'Puente de glúteo con barra', 'barbell', 3, 10, 12, 80),
-  X('gemelo_de_pie', 'Gemelo de pie', 'barbell', 3, 12, 15, 40),
+  X('bilbo', 'Bilbo (press banca)', 'bilbo', 1, null, null, 57.5, { note: '1 serie al fallo técnico', start_is_estimate: false }),
+  X('remo_mancuerna', 'Remo con mancuerna', 'dumbbell', 4, 8, 10, 32.5, { per_hand: true }),
+  X('press_inclinado_barra', 'Press inclinado con barra', 'barbell', 4, 8, 10, 60),
+  X('elevaciones_laterales', 'Elevaciones laterales', 'dumbbell', 4, 12, 15, 11.5, { per_hand: true }),
+  X('pajaros', 'Pájaros', 'dumbbell', 3, 12, 15, 10, { per_hand: true }),
+  X('curl_inclinado', 'Curl inclinado', 'dumbbell', 3, 8, 12, 13, { per_hand: true, cue: 'Banco inclinado a 60º para máxima extensión' }),
+  X('extension_triceps', 'Extensión de tríceps', 'dumbbell', 3, 10, 12, 16, { per_hand: true }),
+  X('flexoextension_muneca', 'Flexoextensión de muñeca', 'dumbbell', 2, 12, 15, 9.5, { per_hand: true, off_grid_start: true }),
+  X('sentadilla', 'Sentadilla', 'barbell', 3, 6, 6, 85, { cue: 'Hasta justo por debajo del paralelo (sin ATG)' }),
+  X('peso_muerto_rumano', 'Peso muerto rumano', 'barbell', 3, 8, 8, 90),
+  X('puente_gluteo_disco_mancuerna', 'Puente de glúteo (disco 20 kg + mancuerna)', 'dumbbell', 3, 10, 12, 40, { fixed_load_kg: 20, cue: 'Disco de 20 kg + mancuerna de 20 kg sobre la cadera. El peso es el total; la progresión sube la parte de mancuerna.', off_grid_start: true }),
+  X('gemelo_de_pie', 'Gemelo de pie', 'barbell', 3, 12, 15, 38.5),
   X('sentadilla_pared', 'Sentadilla en pared isométrica', 'wallsit', 2, 30, 45, 0, { unit: 's', start_is_estimate: false }),
-  X('dominadas', 'Dominadas', 'dominadas', 5, 4, 6, 0, { start_is_estimate: false }),
-  X('press_banca_barra', 'Press banca con barra', 'barbell', 4, 5, 6, 80),
-  X('press_hombro', 'Press de hombro', 'barbell', 4, 6, 10, 40),
+  X('dominadas', 'Dominadas estrictas', 'dominadas', 4, 6, 8, 0, { start_is_estimate: false, cue: 'Estrictas, sin salto ni ayuda' }),
+  X('press_banca_barra', 'Press banca con barra', 'barbell', 4, 5, 5, 80),
+  X('press_hombro', 'Press de hombro', 'barbell', 4, 6, 10, 42.5),
   X('remo_barra', 'Remo con barra', 'barbell', 4, 8, 10, 60),
-  X('curl_con_triceps', 'Curl con tríceps', 'dumbbell', 3, 10, 12, 14.5, { per_hand: true }),
-  X('peso_muerto', 'Peso muerto', 'barbell', 4, 5, 5, 90),
-  X('sentadilla_pausa', 'Sentadilla con pausa (2 s)', 'barbell', 3, 6, 6, 75),
-  X('zancada_inversa', 'Zancada inversa', 'dumbbell', 2, 8, 8, 23.5, { per_hand: true, per_leg: true }),
-  X('puente_gluteo_una_pierna', 'Puente de glúteo a una pierna', 'dumbbell', 2, 10, 12, 10, { per_leg: true }),
-  X('gemelo_una_pierna', 'Gemelo a una pierna', 'dumbbell', 3, 12, 15, 10, { per_leg: true }),
-  X('elevacion_tibiales', 'Elevación de tibiales', 'bodyweight', 2, 15, 20, 0, { start_is_estimate: false })
+  X('curl', 'Curl', 'dumbbell', 3, 10, 12, 14.5, { per_hand: true }),
+  X('peso_muerto', 'Peso muerto (pausa 2 s)', 'barbell', 3, 5, 5, 92.5, { cue: 'Pausa de 2 s por debajo de la rodilla' }),
+  X('sentadilla_pausa', 'Sentadilla con pausa (2 s)', 'barbell', 3, 6, 6, 72.5),
+  X('zancada_inversa', 'Zancada inversa', 'dumbbell', 2, 10, 10, 13, { per_hand: true, per_leg: true }),
+  X('puente_gluteo_una_pierna', 'Puente de glúteo a una pierna', 'dumbbell', 3, 10, 12, 10, { per_leg: true }),
+  X('elevacion_tibiales', 'Elevación de tibiales', 'bodyweight', 2, 15, 20, 0, { start_is_estimate: false, optional: true, cue: 'Opcional: puedes saltarlo sin bloquear la sesión' }),
+  X('gemelo_una_pierna', 'Gemelo a una pierna', 'dumbbell', 3, 12, 15, 11.5, { per_leg: true }),
+  /* Ejercicios que ya no están en el programa pero conservan su historial */
+  X('press_inclinado_mancuernas', 'Press inclinado con mancuernas', 'dumbbell', 4, 8, 10, 23.5, { per_hand: true, legacy: true }),
+  X('curl_con_triceps', 'Curl con tríceps (superserie)', 'dumbbell', 3, 10, 12, 14.5, { per_hand: true, legacy: true }),
+  X('puente_gluteo_barra', 'Puente de glúteo con barra', 'barbell', 3, 10, 12, 80, { legacy: true }),
+  X('press_banca_mancuernas', 'Press banca con mancuernas', 'dumbbell', 4, 10, 12, 29.5, { per_hand: true, legacy: true })
 ];
 var EX = {}; EXLIST.forEach(function (e) { EX[e.id] = e; });
 var SESSIONS = {
-  torso_a: { name: 'Torso A', leg_day: false, blocks: [ { ex: ['bilbo'] }, { ex: ['remo_mancuerna'] }, { ex: ['press_inclinado_mancuernas'] },
-    { superset: true, ex: ['elevaciones_laterales', 'pajaros'] }, { superset: true, ex: ['curl', 'extension_triceps'] } ] },
-  pierna_a: { name: 'Pierna A', leg_day: true, blocks: [ { ex: ['sentadilla'] }, { ex: ['peso_muerto_rumano'] }, { ex: ['puente_gluteo_barra'] }, { ex: ['gemelo_de_pie'] }, { ex: ['sentadilla_pared'] } ] },
+  torso_a: { name: 'Torso A', leg_day: false, blocks: [ { ex: ['bilbo'] }, { ex: ['remo_mancuerna'] }, { ex: ['press_inclinado_barra'] },
+    { superset: true, ex: ['elevaciones_laterales', 'pajaros'] }, { superset: true, ex: ['curl_inclinado', 'extension_triceps'] }, { ex: ['flexoextension_muneca'] } ] },
+  pierna_a: { name: 'Pierna A', leg_day: true, blocks: [ { ex: ['sentadilla'] }, { ex: ['peso_muerto_rumano'] }, { ex: ['puente_gluteo_disco_mancuerna'] }, { ex: ['gemelo_de_pie'] }, { ex: ['sentadilla_pared'] } ] },
   torso_b: { name: 'Torso B', leg_day: false, blocks: [ { ex: ['dominadas'] }, { ex: ['press_banca_barra'] }, { ex: ['press_hombro'] }, { ex: ['remo_barra'] },
-    { superset: true, ex: ['elevaciones_laterales', 'curl_con_triceps'] } ] },
+    { ex: ['elevaciones_laterales'] }, { superset: true, ex: ['curl', 'extension_triceps'] } ] },
   pierna_b: { name: 'Pierna B', leg_day: true, blocks: [ { ex: ['peso_muerto'] }, { ex: ['sentadilla_pausa'] }, { ex: ['zancada_inversa'] }, { ex: ['puente_gluteo_una_pierna'] },
-    { ex: ['gemelo_una_pierna'] }, { ex: ['elevacion_tibiales'] } ] }
+    { ex: ['elevacion_tibiales'] }, { ex: ['gemelo_una_pierna'] } ] }
 };
+var OV_NOTE = 'Programa nuevo del entrenador (13 dic)';
+var OVERRIDES = {};
+[['bilbo', 57.5], ['remo_mancuerna', 32.5], ['press_inclinado_barra', 60], ['elevaciones_laterales', 11.5], ['pajaros', 10], ['curl_inclinado', 13], ['extension_triceps', 16], ['flexoextension_muneca', 9.5],
+ ['press_banca_barra', 80], ['press_hombro', 42.5], ['remo_barra', 60], ['curl', 14.5],
+ ['sentadilla', 85], ['peso_muerto_rumano', 90], ['puente_gluteo_disco_mancuerna', 40], ['gemelo_de_pie', 38.5],
+ ['peso_muerto', 92.5], ['sentadilla_pausa', 72.5], ['zancada_inversa', 13], ['puente_gluteo_una_pierna', 10], ['elevacion_tibiales', 0], ['gemelo_una_pierna', 11.5]
+].forEach(function (p) { OVERRIDES[p[0]] = { weight_kg: p[1], note: OV_NOTE }; });
+OVERRIDES.dominadas = { weight_kg: 0, reps: 6, note: OV_NOTE + ': 4×6 estrictas' };
+OVERRIDES.sentadilla_pared = { weight_kg: 0, reps: 30, note: OV_NOTE + ': reinicia en 30 s sin disco' };
 var ORDER = ['torso_a', 'pierna_a', 'torso_b', 'pierna_b'];
-var PROGRAM = { name: 'Entreno en casa', warmup_reminder: '20 min de calentamiento + abdominales', session_order: ORDER, sessions: SESSIONS, exercises: EX,
-  notes: 'Rotación sin días fijos. Cargas iniciales estimadas y editables. Peso de barra incluye la barra de 15 kg.' };
+var PROGRAM = { name: 'Entreno en casa', version: PROGRAM_VERSION, overrides: OVERRIDES, warmup_reminder: '20 min de calentamiento + abdominales', session_order: ORDER, sessions: SESSIONS, exercises: EX,
+  notes: 'Rotación sin días fijos. Mancuernas: kg por mano. Peso de barra incluye la barra de 15 kg. Versión 2: las cargas indicadas por el entrenador (overrides) mandan hasta que cada ejercicio se registra de nuevo; el puente de glúteo usa disco fijo de 20 kg + mancuerna (la progresión sube la parte de mancuerna).' };
 var SETTINGS = { units: 'kg', locale: 'es-ES', bar_weight_kg: C.BAR_KG, barbell_increment_kg: C.BAR_INC, barbell_ceiling_kg: C.BAR_MAX,
   dumbbell_min_kg: C.DB_MIN, dumbbell_max_kg: C.DB_MAX, dumbbell_step_kg: C.DB_STEP, lastre_step_kg: C.LASTRE_STEP, rir_scale: [0, 5],
   e1rm_formula: 'Epley con RIR: peso * (1 + (reps + RIR) / 30)', bilbo_min_reps_to_continue: C.BILBO_MIN_REPS, bilbo_increment_kg: C.BILBO_INC,
   bilbo_next_cycle_start_pct_of_e1rm: C.BILBO_START_PCT, wall_sit_seconds: [30, 35, 40, 45], wall_sit_plate_kg: C.WALL_PLATE,
-  double_progression_rule: 'Sube peso solo si TODAS las series llegan al tope del rango con RIR >= 1' };
+  dumbbell_off_grid_rule: 'Un valor fuera de rejilla (9,5 kg; parte de mancuerna 20 kg del puente) sigue su propia secuencia de +1,5 kg', program_version: PROGRAM_VERSION, double_progression_rule: 'Sube peso solo si TODAS las series llegan al tope del rango con RIR >= 1' };
 
 /* ---------- utilidades ---------- */
 function ts(d) { return d == null ? -Infinity : Date.parse(d); }
@@ -187,24 +203,37 @@ function maxOf(arr) { return arr.reduce(function (m, x) { return x > m ? x : m; 
 function history(exId, sessions) {
   var out = [];
   sortedSessions(sessions).forEach(function (s) { (s.exercises || []).forEach(function (e) {
-    if (e.exercise_id === exId && e.sets && e.sets.length) out.push({ date: s.date, session_id: s.id, ex: e }); }); });
+    if (e.exercise_id === exId && e.sets && e.sets.length) out.push({ date: s.date, session_id: s.id, ex: e, pv: s.program_version || 1 }); }); });
   return out;
 }
-function dbNext(w) { for (var i = 0; i < DB_GRID.length; i++) if (DB_GRID[i] > w + 1e-9) return DB_GRID[i]; return C.DB_MAX; }
-function dbPrev(w) { for (var i = DB_GRID.length - 1; i >= 0; i--) if (DB_GRID[i] < w - 1e-9) return DB_GRID[i]; return C.DB_MIN; }
+function onGrid(w) { for (var i = 0; i < DB_GRID.length; i++) if (Math.abs(DB_GRID[i] - w) < 1e-6) return true; return false; }
+/* Mancuernas: en la rejilla (4, 5,5, 7 … 40) salta a la siguiente; un valor fuera de rejilla (p. ej. 9,5) sigue su propia secuencia de +1,5 kg. */
+function dbNext(w) {
+  if (w < C.DB_MIN - 1e-9) return C.DB_MIN;
+  if (!onGrid(w)) return Math.min(r2(w + C.DB_STEP), C.DB_MAX);
+  for (var i = 0; i < DB_GRID.length; i++) if (DB_GRID[i] > w + 1e-9) return DB_GRID[i];
+  return C.DB_MAX;
+}
+function dbPrev(w) {
+  if (w <= C.DB_MIN + 1e-9) return C.DB_MIN;
+  if (!onGrid(w)) return Math.max(r2(w - C.DB_STEP), C.DB_MIN);
+  for (var i = DB_GRID.length - 1; i >= 0; i--) if (DB_GRID[i] < w - 1e-9) return DB_GRID[i];
+  return C.DB_MIN;
+}
+function dbPart(ex, w) { return r2(w - (ex.fixed_load_kg || 0)); }
 function atCeiling(ex, w) {
   if (ex.type === 'barbell') return w >= C.BAR_MAX - 1e-9;
-  if (ex.type === 'dumbbell') return w >= C.DB_MAX - 1e-9;
+  if (ex.type === 'dumbbell') return dbPart(ex, w) >= C.DB_MAX - 1e-9;
   return false;
 }
 function nextWeight(ex, w) {
   if (ex.type === 'barbell' || ex.type === 'bilbo') return Math.min(r2(w + C.BAR_INC), C.BAR_MAX);
-  if (ex.type === 'dumbbell') return dbNext(w);
+  if (ex.type === 'dumbbell') return r2((ex.fixed_load_kg || 0) + dbNext(dbPart(ex, w)));
   return r2(w + C.LASTRE_STEP);
 }
 function stepWeight(ex, w, dir) {
   var n;
-  if (ex.type === 'dumbbell') n = dir > 0 ? dbNext(w) : dbPrev(w);
+  if (ex.type === 'dumbbell') { var fx = ex.fixed_load_kg || 0; n = r2(fx + (dir > 0 ? dbNext(w - fx) : dbPrev(w - fx))); }
   else if (ex.type === 'wallsit') n = r2(w + dir * C.WALL_PLATE);
   else { n = r2(w + dir * C.BAR_INC); if (ex.type === 'barbell' || ex.type === 'bilbo') n = Math.min(n, C.BAR_MAX); }
   return Math.max(0, n);
@@ -219,10 +248,10 @@ function platesPerSide(total) {
 /* ---------- Bilbo ---------- */
 function bilboEntries(seed, sessions) {
   var out = [];
-  (seed || []).forEach(function (s) { out.push({ session_id: null, date: s.date == null ? null : s.date, weight_kg: s.weight_kg, reps: s.reps, e1rm_kg: e1rm(s.weight_kg, s.reps, 0) }); });
+  (seed || []).forEach(function (s) { out.push({ session_id: null, date: s.date == null ? null : s.date, weight_kg: s.weight_kg, reps: s.reps, rir: s.rir == null ? 0 : s.rir, e1rm_kg: e1rm(s.weight_kg, s.reps, s.rir == null ? 0 : s.rir) }); });
   sortedSessions(sessions).forEach(function (s) { (s.exercises || []).forEach(function (e) {
     if (e.exercise_id === 'bilbo' && e.sets && e.sets.length && e.sets[0].reps > 0)
-      out.push({ session_id: s.id, date: s.date, weight_kg: e.sets[0].weight_kg, reps: e.sets[0].reps, e1rm_kg: e1rm(e.sets[0].weight_kg, e.sets[0].reps, 0) }); }); });
+      out.push({ session_id: s.id, date: s.date, weight_kg: e.sets[0].weight_kg, reps: e.sets[0].reps, rir: e.sets[0].rir == null ? 0 : e.sets[0].rir, e1rm_kg: e1rm(e.sets[0].weight_kg, e.sets[0].reps, e.sets[0].rir == null ? 0 : e.sets[0].rir) }); }); });
   return out;
 }
 function computeBilbo(seed, sessions) {
@@ -246,7 +275,7 @@ function computeBilbo(seed, sessions) {
 function fk(n) { return String(r2(n)).replace('.', ','); }
 function mk(ex, weight, reps, kind, reason, estimate, extra) {
   var t = { sets: ex.sets, weight_kg: weight, unit: ex.unit, rep_min: ex.rep_min, rep_max: ex.rep_max };
-  var o = { exercise_id: ex.id, name: ex.name, type: ex.type, unit: ex.unit, sets: ex.sets, rep_min: ex.rep_min, rep_max: ex.rep_max, weight: weight, reps: reps, kind: kind, reason: reason, estimate: !!estimate, target: t };
+  var o = { exercise_id: ex.id, name: ex.name, type: ex.type, unit: ex.unit, sets: ex.sets, rep_min: ex.rep_min, rep_max: ex.rep_max, weight: weight, reps: reps, kind: kind, reason: reason, estimate: !!estimate, target: t, optional: !!ex.optional, cue: ex.cue || null };
   for (var k in (extra || {})) { if (k === 'target') { for (var j in extra.target) t[j] = extra.target[j]; } else o[k] = extra[k]; }
   return o;
 }
@@ -260,17 +289,18 @@ function suggestBilbo(ex, bilbo) {
   return o;
 }
 function suggestDominadas(ex, hist) {
-  var t = C.DOM_MIN, w = 0, kind = 'estimate', reason = 'Empiezas en 5×4 con peso corporal', est = false;
+  var n = ex.sets, tmin = ex.rep_min, tmax = ex.rep_max;
+  var t = tmin, w = 0, kind = 'estimate', reason = 'Empiezas en ' + n + '×' + tmin + ' estrictas con peso corporal';
   if (hist.length) {
     var last = hist[hist.length - 1], sets = last.ex.sets;
     var lw = maxOf(sets.map(function (s) { return s.weight_kg || 0; }));
-    var tl = (last.ex.target && last.ex.target.rep_min) || C.DOM_MIN;
-    var ok = sets.length >= C.DOM_SETS && sets.every(function (s) { return s.reps >= tl; });
-    if (ok && tl < C.DOM_MAX) { t = tl + 1; w = lw; kind = 'raise'; reason = 'Todas las series llegaron a ' + tl + ': sube a 5×' + t; }
-    else if (ok) { t = C.DOM_MIN; w = r2(lw + C.LASTRE_STEP); kind = 'raise'; reason = 'Completaste 5×' + C.DOM_MAX + ': añade lastre +2,5 kg y vuelve a 5×' + C.DOM_MIN; }
-    else { t = tl; w = lw; kind = 'repeat'; reason = 'Repite 5×' + tl + (sets.length < C.DOM_SETS ? ': faltaron series' : ': alguna serie no llegó'); }
+    var tl = (last.ex.target && last.ex.target.rep_min) || tmin;
+    var ok = sets.length >= n && sets.every(function (s) { return s.reps >= tl; });
+    if (ok && tl < tmax) { t = tl + 1; w = lw; kind = 'raise'; reason = 'Todas las series llegaron a ' + tl + ': sube a ' + n + '×' + t; }
+    else if (ok) { t = tmin; w = r2(lw + C.LASTRE_STEP); kind = 'raise'; reason = 'Completaste ' + n + '×' + tmax + ': añade lastre +2,5 kg y vuelve a ' + n + '×' + tmin; }
+    else { t = tl; w = lw; kind = 'repeat'; reason = 'Repite ' + n + '×' + tl + (sets.length < n ? ': faltaron series' : ': alguna serie no llegó'); }
   }
-  return mk(ex, w, fill(C.DOM_SETS, t), kind, reason, est, { target: { rep_min: t, rep_max: t } });
+  return mk(ex, w, fill(n, t), kind, reason, false, { target: { rep_min: t, rep_max: t } });
 }
 function suggestWall(ex, hist) {
   var s = C.WALL_MIN, w = 0, kind = 'estimate', reason = 'Empiezas con 30 s sin carga';
@@ -307,12 +337,27 @@ function suggestDouble(ex, hist) {
   var rr = same().map(function (r) { return Math.min(r, top); });
   return mk(ex, w, rr, 'repeat', 'Repite ' + fk(w) + ' kg: ' + why, false);
 }
+/* Overrides del programa: la carga indicada por el entrenador manda hasta que el ejercicio se registre de nuevo con la versión de programa vigente. */
+function applyOverride(ex, hist, sug) {
+  var ov = OVERRIDES[ex.id];
+  if (!ov) return sug;
+  if (hist.length && (hist[hist.length - 1].pv || 1) >= PROGRAM_VERSION) return sug;
+  sug.weight = ov.weight_kg; sug.target.weight_kg = ov.weight_kg;
+  if (ov.reps != null) { sug.reps = fill(ex.sets, ov.reps); sug.target.rep_min = ov.reps; sug.target.rep_max = ov.reps; }
+  else if (ex.type !== 'bilbo') sug.reps = fill(ex.sets, ex.rep_min);
+  sug.kind = 'program'; sug.estimate = false; sug.override = true;
+  sug.reason = 'Programa nuevo del entrenador' + (ex.type === 'bilbo' ? ' · al fallo técnico' : '') + (ex.off_grid_start ? ' · fuera de la rejilla de mancuernas: sigue de +1,5 en +1,5' : '');
+  if (ov.reps != null && ex.type === 'dominadas') sug.reason = 'Programa nuevo: ' + ex.sets + '×' + ov.reps + ' estrictas, sin lastre';
+  if (ov.reps != null && ex.type === 'wallsit') sug.reason = 'Programa nuevo: reinicia en ' + ov.reps + ' s sin disco';
+  return sug;
+}
 function suggestFor(exId, sessions, bilbo) {
-  var ex = EX[exId], hist = history(exId, sessions);
-  if (ex.type === 'bilbo') return suggestBilbo(ex, bilbo);
-  if (ex.type === 'dominadas') return suggestDominadas(ex, hist);
-  if (ex.type === 'wallsit') return suggestWall(ex, hist);
-  return suggestDouble(ex, hist);
+  var ex = EX[exId], hist = history(exId, sessions), sug;
+  if (ex.type === 'bilbo') sug = suggestBilbo(ex, bilbo);
+  else if (ex.type === 'dominadas') sug = suggestDominadas(ex, hist);
+  else if (ex.type === 'wallsit') sug = suggestWall(ex, hist);
+  else sug = suggestDouble(ex, hist);
+  return applyOverride(ex, hist, sug);
 }
 function buildPlan(type, data) {
   var bilbo = computeBilbo(data.bilbo_seed_history, data.sessions);
@@ -365,7 +410,7 @@ function weekSummary(data, key) {
   var bestByEx = {}, order = [], volume = 0, sets = 0, knee = [];
   inWeek.forEach(function (s) {
     volume += sessionVolume(s); if (s.knee_pain != null) knee.push(s.knee_pain);
-    s.exercises.forEach(function (e) { sets += e.sets.length; var def = EX[e.exercise_id] || { unit: 'reps', name: e.name }; var b = exBest(e, def);
+    s.exercises.forEach(function (e) { if (!e.sets || !e.sets.length) return; sets += e.sets.length; var def = EX[e.exercise_id] || { unit: 'reps', name: e.name }; var b = exBest(e, def);
       var c = bestByEx[e.exercise_id]; if (!c) { c = bestByEx[e.exercise_id] = { exercise_id: e.exercise_id, name: e.name || def.name, weight: 0, weight_reps: 0, e1rm: null, top: 0, unit: def.unit }; order.push(e.exercise_id); }
       if (b.weight > c.weight || (b.weight === c.weight && b.weight_reps > c.weight_reps)) { c.weight = b.weight; c.weight_reps = b.weight_reps; }
       if (b.e1rm != null && (c.e1rm == null || b.e1rm > c.e1rm)) c.e1rm = b.e1rm; if (b.top > c.top) c.top = b.top; });
@@ -405,6 +450,13 @@ function mergeData(local, inc) {
   var merged = { schema_version: SCHEMA_VERSION, sessions: sessions, bilbo_seed_history: seed, settings: local.settings || {} };
   return { data: merged, added: added, updated: updated, same: same, invalid: bad };
 }
+function seedPrevious(data, prev, tag) {
+  var have = {}; data.sessions.forEach(function (s) { have[s.id] = 1; });
+  var added = 0;
+  (prev || []).forEach(function (s) { if (!have[s.id] && validSession(s)) { data.sessions.push(JSON.parse(JSON.stringify(s))); have[s.id] = 1; added++; } });
+  data.settings = data.settings || {}; data.settings.history_seeded = tag;
+  return added;
+}
 function buildExport(data) {
   var bil = computeBilbo(data.bilbo_seed_history, data.sessions);
   return { schema_version: SCHEMA_VERSION, exported_at: isoNow(), app: { name: 'Entreno', version: APP_VERSION }, program: PROGRAM, settings: SETTINGS,
@@ -415,9 +467,10 @@ root.GymLogic = { C: C, PROGRAM: PROGRAM, SETTINGS: SETTINGS, EX: EX, SESSIONS: 
   r2: r2, fk: fk, e1rm: e1rm, floor25: floor25, history: history, computeBilbo: computeBilbo, suggestFor: suggestFor, buildPlan: buildPlan, nextSessionType: nextSessionType,
   sortedSessions: sortedSessions, sessionVolume: sessionVolume, setVolume: setVolume, isoWeek: isoWeek, weekSummary: weekSummary, exBest: exBest, val: val,
   newId: newId, isoNow: isoNow, ymd: ymd, defaultData: defaultData, defaultSeed: defaultSeed, mergeData: mergeData, validSession: validSession, buildExport: buildExport,
-  stepWeight: stepWeight, platesPerSide: platesPerSide, nextWeight: nextWeight, atCeiling: atCeiling, dbNext: dbNext, dbPrev: dbPrev };
+  seedPrevious: seedPrevious, PROGRAM_VERSION: PROGRAM_VERSION, OVERRIDES: OVERRIDES, dbPart: dbPart, onGrid: onGrid, stepWeight: stepWeight, platesPerSide: platesPerSide, nextWeight: nextWeight, atCeiling: atCeiling, dbNext: dbNext, dbPrev: dbPrev };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 </script>
+<script id="history-data" type="application/json">[{"id":"hist_2026-12-06_pierna_a","date":"2026-12-06T12:00:00+01:00","started_at":null,"duration_min":null,"time_unknown":true,"session_type":"pierna_a","program_version":1,"warmup_done":null,"knee_pain":null,"notes":"","imported":true,"source_files":["historial_torso_pierna_2026-12-06_12.csv"],"volume_kg":10340.0,"updated_at":"2026-12-06T12:00:00+01:00","exercises":[{"exercise_id":"sentadilla","name":"Sentadilla","source_name":"Sentadilla Trasera en Rack (ATG Controlada)","sets":[{"weight_kg":80,"reps":8,"seconds":null,"rir":2,"e1rm_kg":106.67,"note":""},{"weight_kg":82.5,"reps":8,"seconds":null,"rir":2,"e1rm_kg":110.0,"note":""},{"weight_kg":82.5,"reps":8,"seconds":null,"rir":2,"e1rm_kg":110.0,"note":""},{"weight_kg":82.5,"reps":8,"seconds":null,"rir":2,"e1rm_kg":110.0,"note":""},{"weight_kg":65,"reps":10,"seconds":null,"rir":2,"e1rm_kg":91.0,"note":""}],"note":"Me ha crujido un poco las rodillas las 2 primeras series, he sentido pequeña molestia en la rodilla izquierda durante todo el ejercicio, pero sin pérdida de fuerza.","discomfort":"Rodilla: Molestia moderada"},{"exercise_id":"peso_muerto_rumano","name":"Peso muerto rumano","source_name":"Peso Muerto Rumano (Barra Olímpica)","sets":[{"weight_kg":77.5,"reps":12,"seconds":null,"rir":3,"e1rm_kg":116.25,"note":""},{"weight_kg":85,"reps":10,"seconds":null,"rir":3,"e1rm_kg":121.83,"note":""},{"weight_kg":85,"reps":10,"seconds":null,"rir":3,"e1rm_kg":121.83,"note":""},{"weight_kg":85,"reps":10,"seconds":null,"rir":2,"e1rm_kg":119.0,"note":""},{"weight_kg":75,"reps":11,"seconds":null,"rir":2,"e1rm_kg":107.5,"note":""}],"note":"Todo bien, leve molestia en zona baja de la espalda, pero nada de dolor relevante.","discomfort":"Lumbar: Sin molestias"},{"exercise_id":"puente_gluteo_disco_mancuerna","name":"Puente de glúteo (disco 20 kg + mancuerna)","source_name":"Hip Thrust con Barra","sets":[{"weight_kg":20,"reps":14,"seconds":null,"rir":3,"e1rm_kg":31.33,"note":""},{"weight_kg":20,"reps":14,"seconds":null,"rir":3,"e1rm_kg":31.33,"note":""},{"weight_kg":20,"reps":14,"seconds":null,"rir":2,"e1rm_kg":30.67,"note":""},{"weight_kg":20,"reps":14,"seconds":null,"rir":2,"e1rm_kg":30.67,"note":""}],"note":"No he podido hacerlo con barra, he hecho series con disco de 20kg apoyado sobre cadera. Bajada controlada, subida con potencia y aguantar un par de segundos arriba. · Solo disco de 20 kg (sin mancuerna) -> peso total 20 kg","discomfort":"Cadera: Sin molestias"},{"exercise_id":"gemelo_de_pie","name":"Gemelo de pie","source_name":"Elevación de Talones (Gemelo) + Core","sets":[{"weight_kg":35,"reps":15,"seconds":null,"rir":3,"e1rm_kg":56.0,"note":""},{"weight_kg":35,"reps":16,"seconds":null,"rir":3,"e1rm_kg":57.17,"note":""},{"weight_kg":35,"reps":16,"seconds":null,"rir":1,"e1rm_kg":54.83,"note":""}],"note":"","discomfort":"Tobillo: Sin molestias"}],"knee_pain_note":"Molestia moderada"},{"id":"hist_2026-12-09_torso_b","date":"2026-12-09T12:00:00+01:00","started_at":null,"duration_min":null,"time_unknown":true,"session_type":"torso_b","program_version":1,"warmup_done":null,"knee_pain":null,"notes":"","imported":true,"source_files":["historial_torso_pierna_2026-12-06_12.csv"],"volume_kg":6184.5,"updated_at":"2026-12-09T12:00:00+01:00","exercises":[{"exercise_id":"dominadas","name":"Dominadas estrictas","source_name":"Dominadas en Rack","sets":[{"weight_kg":0,"reps":8,"seconds":null,"rir":2,"e1rm_kg":null,"note":""},{"weight_kg":0,"reps":8,"seconds":null,"rir":1,"e1rm_kg":null,"note":""},{"weight_kg":0,"reps":8,"seconds":null,"rir":1,"e1rm_kg":null,"note":""},{"weight_kg":0,"reps":7,"seconds":null,"rir":1,"e1rm_kg":null,"note":""}],"note":"Las últimas 2 series he tenido que asistirlas un poco con salto para poder subir, luego caída controlada. Hace mucho que no hago dominadas varias series.","discomfort":"Hombro: Sin molestias"},{"exercise_id":"press_hombro","name":"Press de hombro","source_name":"Press de Hombro (Barra o Mancuernas)","sets":[{"weight_kg":40,"reps":9,"seconds":null,"rir":2,"e1rm_kg":54.67,"note":""},{"weight_kg":42.5,"reps":9,"seconds":null,"rir":2,"e1rm_kg":58.08,"note":""},{"weight_kg":42.5,"reps":9,"seconds":null,"rir":1,"e1rm_kg":56.67,"note":""},{"weight_kg":42.5,"reps":8,"seconds":null,"rir":1,"e1rm_kg":55.25,"note":""}],"note":"Me he sentido muy bien, no esperaba poder hacer ese peso a esas repeticiones. Sin molestias.","discomfort":"Hombro: Sin molestias"},{"exercise_id":"remo_barra","name":"Remo con barra","source_name":"Remo con Barra Olímpica","sets":[{"weight_kg":55,"reps":10,"seconds":null,"rir":2,"e1rm_kg":77.0,"note":""},{"weight_kg":60,"reps":10,"seconds":null,"rir":2,"e1rm_kg":84.0,"note":""},{"weight_kg":60,"reps":10,"seconds":null,"rir":1,"e1rm_kg":82.0,"note":""},{"weight_kg":60,"reps":9,"seconds":null,"rir":1,"e1rm_kg":80.0,"note":""}],"note":"Todo bien, pequeñas molestias en las manos por callos.","discomfort":"Lumbar: Sin molestias"},{"exercise_id":"press_banca_mancuernas","name":"Press banca con mancuernas","source_name":"Press Banca con Mancuernas (Volumen Controlado)","sets":[{"weight_kg":28,"reps":12,"seconds":null,"rir":3,"e1rm_kg":42.0,"note":""},{"weight_kg":29.5,"reps":11,"seconds":null,"rir":3,"e1rm_kg":43.27,"note":""},{"weight_kg":29.5,"reps":11,"seconds":null,"rir":2,"e1rm_kg":42.28,"note":""},{"weight_kg":29.5,"reps":11,"seconds":null,"rir":1,"e1rm_kg":41.3,"note":""}],"note":"He notado poca carga, así que he subido un poco la intensidad y he hecho una 4a serie.","discomfort":"Hombro: Sin molestias"},{"exercise_id":"elevaciones_laterales","name":"Elevaciones laterales","source_name":"Elevaciones Laterales con Mancuernas","sets":[{"weight_kg":11.5,"reps":14,"seconds":null,"rir":2,"e1rm_kg":17.63,"note":""},{"weight_kg":11.5,"reps":13,"seconds":null,"rir":2,"e1rm_kg":17.25,"note":""},{"weight_kg":11.5,"reps":13,"seconds":null,"rir":2,"e1rm_kg":17.25,"note":""},{"weight_kg":11.5,"reps":12,"seconds":null,"rir":2,"e1rm_kg":16.87,"note":""}],"note":"","discomfort":"Hombro: Sin molestias"},{"exercise_id":"curl_con_triceps","name":"Curl con tríceps (superserie)","source_name":"Curl Bíceps + Extensión Tríceps","sets":[{"weight_kg":14.5,"reps":12,"seconds":null,"rir":2,"e1rm_kg":21.27,"note":""},{"weight_kg":14.5,"reps":12,"seconds":null,"rir":2,"e1rm_kg":21.27,"note":""},{"weight_kg":14.5,"reps":12,"seconds":null,"rir":1,"e1rm_kg":20.78,"note":""}],"note":"Una sola línea de superserie en el CSV (14,5 kg × 12 ×3)","discomfort":"Codo: Sin molestias"}]},{"id":"hist_2026-12-10_pierna_b","date":"2026-12-10T12:00:00+01:00","started_at":null,"duration_min":null,"time_unknown":true,"session_type":"pierna_b","program_version":1,"warmup_done":null,"knee_pain":null,"notes":"","imported":true,"source_files":["historial_pierna_b_2026-12-10.csv"],"volume_kg":6830,"updated_at":"2026-12-10T12:00:00+01:00","exercises":[{"exercise_id":"peso_muerto","name":"Peso muerto (pausa 2 s)","source_name":"Peso muerto","sets":[{"weight_kg":90,"reps":8,"seconds":null,"rir":2,"e1rm_kg":120.0,"note":""},{"weight_kg":90,"reps":8,"seconds":null,"rir":2,"e1rm_kg":120.0,"note":""},{"weight_kg":90,"reps":8,"seconds":null,"rir":2,"e1rm_kg":120.0,"note":""},{"weight_kg":90,"reps":8,"seconds":null,"rir":2,"e1rm_kg":120.0,"note":""},{"weight_kg":85,"reps":9,"seconds":null,"rir":2,"e1rm_kg":116.17,"note":""}],"note":"Primera vez en bastantes años que hago peso muerto con 90kg. Me he sentido cómodo.","discomfort":"Sin molestias"},{"exercise_id":"sentadilla_pausa","name":"Sentadilla con pausa (2 s)","source_name":"Sentadilla con pausa","sets":[{"weight_kg":65,"reps":7,"seconds":null,"rir":2,"e1rm_kg":84.5,"note":""},{"weight_kg":70,"reps":7,"seconds":null,"rir":2,"e1rm_kg":91.0,"note":""},{"weight_kg":70,"reps":7,"seconds":null,"rir":2,"e1rm_kg":91.0,"note":""},{"weight_kg":70,"reps":8,"seconds":null,"rir":1,"e1rm_kg":91.0,"note":""}],"note":"75kg me parecía mucho por ahora. Quería ir un poco más cómodo y sin problemas en rodillas, por eso he metido una serie más y son a 70kg x 7 reps.","discomfort":"Sin molestias"},{"exercise_id":"zancada_inversa","name":"Zancada inversa","source_name":"Zancada inversa mancuernas","sets":[{"weight_kg":10,"reps":10,"seconds":null,"rir":3,"e1rm_kg":14.33,"note":""},{"weight_kg":10,"reps":10,"seconds":null,"rir":3,"e1rm_kg":14.33,"note":""},{"weight_kg":10,"reps":10,"seconds":null,"rir":2,"e1rm_kg":14.0,"note":""}],"note":"2 mancuerna de 10kg · CSV: 20 kg = 2 mancuernas de 10 kg -> 10 kg por mano","discomfort":"Sin molestias"},{"exercise_id":"puente_gluteo_una_pierna","name":"Puente de glúteo a una pierna","source_name":"Puente de glúteo a una pierna","sets":[{"weight_kg":10,"reps":10,"seconds":null,"rir":2,"e1rm_kg":14.0,"note":""},{"weight_kg":10,"reps":11,"seconds":null,"rir":2,"e1rm_kg":14.33,"note":""},{"weight_kg":10,"reps":11,"seconds":null,"rir":1,"e1rm_kg":14.0,"note":""}],"note":"Sensación de inestabilidad, primera vez que lo hago a una pierna y ha costado pero lo he sacado.","discomfort":"Sin molestias"},{"exercise_id":"gemelo_una_pierna","name":"Gemelo a una pierna","source_name":"Gemelo a una pierna","sets":[{"weight_kg":10,"reps":14,"seconds":null,"rir":3,"e1rm_kg":15.67,"note":""},{"weight_kg":10,"reps":15,"seconds":null,"rir":2,"e1rm_kg":15.67,"note":""},{"weight_kg":10,"reps":14,"seconds":null,"rir":2,"e1rm_kg":15.33,"note":""},{"weight_kg":10,"reps":14,"seconds":null,"rir":1,"e1rm_kg":15.0,"note":""}],"note":"14 reps por lado en cada serie.","discomfort":"Sin molestias"},{"exercise_id":"elevacion_tibiales","name":"Elevación de tibiales","source_name":"Elevación de tibiales","sets":[],"note":"No he querido hacer este. No lo entiendo muy bien y estoy algo fatigado en la zona de los gemelos,.","discomfort":"Sin molestias","skipped":true}],"knee_pain_note":"Sin molestias"},{"id":"hist_2026-12-12_torso_a","date":"2026-12-12T12:00:00+01:00","started_at":null,"duration_min":null,"time_unknown":true,"session_type":"torso_a","program_version":1,"warmup_done":null,"knee_pain":null,"notes":"","imported":true,"source_files":["historial_torso_pierna_2026-12-06_12.csv"],"volume_kg":7760.5,"updated_at":"2026-12-12T12:00:00+01:00","exercises":[{"exercise_id":"bilbo","name":"Bilbo (press banca)","source_name":"Press Banca Plano (Serie Bilbo)","sets":[{"weight_kg":55,"reps":31,"seconds":null,"rir":2,"e1rm_kg":115.5,"note":""}],"note":"Leve molestia en el hombro derecho antes de empezar la serie, pero en esta no ha habido problemas. Las últimas repes han salido un poco lentas, pero han salido bien. · RIR 2 según el CSV/entrenador","discomfort":"Hombro: Sin molestias"},{"exercise_id":"remo_mancuerna","name":"Remo con mancuerna","source_name":"Remo con Mancuerna (apoyo en banco)","sets":[{"weight_kg":29.5,"reps":12,"seconds":null,"rir":2,"e1rm_kg":43.27,"note":""},{"weight_kg":32.5,"reps":10,"seconds":null,"rir":2,"e1rm_kg":45.5,"note":""},{"weight_kg":32.5,"reps":10,"seconds":null,"rir":1,"e1rm_kg":44.42,"note":""},{"weight_kg":32.5,"reps":9,"seconds":null,"rir":2,"e1rm_kg":44.42,"note":""}],"note":"Todo bien, aunque hace tiempo que no hacía remo con mancuerna.","discomfort":"Hombro: Sin molestias"},{"exercise_id":"press_inclinado_barra","name":"Press inclinado con barra","source_name":"Press Inclinado con Mancuernas (15°-30°)","sets":[{"weight_kg":55,"reps":10,"seconds":null,"rir":2,"e1rm_kg":77.0,"note":""},{"weight_kg":60,"reps":11,"seconds":null,"rir":2,"e1rm_kg":86.0,"note":""},{"weight_kg":60,"reps":10,"seconds":null,"rir":1,"e1rm_kg":82.0,"note":""},{"weight_kg":55,"reps":11,"seconds":null,"rir":2,"e1rm_kg":78.83,"note":""}],"note":"Lo he hecho con barra después de la serie Bilbo.","discomfort":"Hombro: Sin molestias"},{"exercise_id":"elevaciones_laterales","name":"Elevaciones laterales","source_name":"Elevaciones Laterales con Mancuernas","sets":[{"weight_kg":11.5,"reps":13,"seconds":null,"rir":2,"e1rm_kg":17.25,"note":""},{"weight_kg":11.5,"reps":13,"seconds":null,"rir":2,"e1rm_kg":17.25,"note":""},{"weight_kg":11.5,"reps":13,"seconds":null,"rir":2,"e1rm_kg":17.25,"note":""},{"weight_kg":11.5,"reps":12,"seconds":null,"rir":2,"e1rm_kg":16.87,"note":""}],"note":"","discomfort":"Hombro: Sin molestias"},{"exercise_id":"pajaros","name":"Pájaros","source_name":"Pájaros en Banco Inclinado (Deltoide Posterior)","sets":[{"weight_kg":8.5,"reps":13,"seconds":null,"rir":3,"e1rm_kg":13.03,"note":""},{"weight_kg":10,"reps":13,"seconds":null,"rir":2,"e1rm_kg":15.0,"note":""},{"weight_kg":10,"reps":14,"seconds":null,"rir":1,"e1rm_kg":15.0,"note":""},{"weight_kg":10,"reps":14,"seconds":null,"rir":1,"e1rm_kg":15.0,"note":""}],"note":"","discomfort":"Hombro: Sin molestias"},{"exercise_id":"curl_inclinado","name":"Curl inclinado","source_name":"Curl de Bíceps con Barra / Mancuernas","sets":[{"weight_kg":13,"reps":12,"seconds":null,"rir":2,"e1rm_kg":19.07,"note":""},{"weight_kg":13,"reps":12,"seconds":null,"rir":2,"e1rm_kg":19.07,"note":""},{"weight_kg":13,"reps":11,"seconds":null,"rir":1,"e1rm_kg":18.2,"note":""}],"note":"Con mancuernas en banco inclinado a 60º para conseguir máxima extensión. El peso marcado es por lado.","discomfort":"Codo: Sin molestias"},{"exercise_id":"extension_triceps","name":"Extensión de tríceps","source_name":"Extensión de Tríceps Tumbado / Sobre Cabeza","sets":[{"weight_kg":14.5,"reps":13,"seconds":null,"rir":2,"e1rm_kg":21.75,"note":""},{"weight_kg":14.5,"reps":13,"seconds":null,"rir":2,"e1rm_kg":21.75,"note":""},{"weight_kg":14.5,"reps":12,"seconds":null,"rir":2,"e1rm_kg":21.27,"note":""}],"note":"","discomfort":"Codo: Sin molestias"},{"exercise_id":"flexoextension_muneca","name":"Flexoextensión de muñeca","source_name":"Flexoextensión de muñeca","sets":[{"weight_kg":7,"reps":14,"seconds":null,"rir":2,"e1rm_kg":10.73,"note":""},{"weight_kg":9.5,"reps":14,"seconds":null,"rir":2,"e1rm_kg":14.57,"note":""}],"note":"","discomfort":"General: Sin molestias"}]}]</script>
 <script id="ui">
 (function () {
 'use strict';
@@ -445,6 +498,13 @@ function loadDraft() { try { var r = localStorage.getItem(LSD); if (r) { var o =
 function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('No se pudo guardar (almacenamiento lleno)'); } }
 function saveDraft() { try { if (D) localStorage.setItem(LSD, JSON.stringify(D)); else localStorage.removeItem(LSD); } catch (e) {} }
 S = load(); D = loadDraft(); if (D) UI.sheet = false;
+/* Historial previo a la app: se añade una sola vez por etiqueta, solo las sesiones cuyo id falte (nunca pisa datos propios). */
+var HIST_TAG = 'previo-2026-12-13', HIST = [];
+try { HIST = JSON.parse(document.getElementById('history-data').textContent); } catch (e) {}
+var seededNow = 0;
+if ((S.settings || {}).history_seeded !== HIST_TAG && HIST.length) seededNow = L.seedPrevious(S, HIST, HIST_TAG);
+S.settings.program_version = L.PROGRAM_VERSION;
+save();
 var toastT; function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 2600); }
 function buzz() { try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
 
@@ -512,7 +572,7 @@ var ICON = {
   datos: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', left: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', right: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'
 };
-var KIND = { estimate: ['Estimado', 'warn'], raise: ['↑ Sube', 'ac'], repeat: ['= Repite', ''], reps: ['+1 rep', 'blue'], bilbo: ['Bilbo', 'ac'], newcycle: ['Ciclo nuevo', 'blue'] };
+var KIND = { program: ['Programa', 'ac'], estimate: ['Estimado', 'warn'], raise: ['↑ Sube', 'ac'], repeat: ['= Repite', ''], reps: ['+1 rep', 'blue'], bilbo: ['Bilbo', 'ac'], newcycle: ['Ciclo nuevo', 'blue'] };
 function kindPill(k) { var p = KIND[k] || ['', '']; return '<span class="pill ' + p[1] + '">' + p[0] + '</span>'; }
 function targetTxt(def, t) {
   if (def.type === 'bilbo') return '1 × al fallo';
@@ -527,7 +587,7 @@ function viewHoy() {
   var bil = L.computeBilbo(S.bilbo_seed_history, S.sessions);
   h += '<div class="between"><div><div class="sub">' + cap(DAYS[new Date().getDay()]) + ' ' + new Date().getDate() + ' ' + MONTHS[new Date().getMonth()] + '</div><h1>Hoy</h1></div></div>';
   if (D) {
-    var tot = 0, dn = 0; D.exercises.forEach(function (e) { tot += e.sets.length; dn += e.sets.filter(function (s) { return s.done; }).length; });
+    var tot = 0, dn = 0; D.exercises.forEach(function (e) { if (e.skipped) return; tot += e.sets.length; dn += e.sets.filter(function (s) { return s.done; }).length; });
     h += '<div class="card hero" style="margin-top:12px"><span class="pill ac">Sesión en curso</span><div class="big" style="font-size:34px;margin:10px 0 4px">' + SES[D.session_type].name + '</div><div class="sub">' + dn + ' de ' + tot + ' series registradas</div><div class="bar" style="margin:12px 0 14px"><i style="width:' + (tot ? dn / tot * 100 : 0) + '%"></i></div><button class="btn primary" data-a="resume">Continuar sesión</button><button class="btn sm ghost" style="margin-top:10px" data-a="discard">Descartar sesión</button></div>';
     return h;
   }
@@ -539,7 +599,7 @@ function viewHoy() {
   L.buildPlan(type, S).forEach(function (b) {
     if (b.superset) h += '<div class="sslabel">Superserie</div><div class="ss">';
     b.items.forEach(function (it) { var def = EXS[it.exercise_id];
-      h += '<div class="ex"><div><div class="n">' + esc(def.name) + '</div><div class="r">' + targetTxt(def, it.target) + ' · ' + esc(it.reason) + '</div></div><div class="w">' + wTxt(def, it.weight) + (def.per_hand && it.weight > 0 ? '<div class="r" style="font-weight:600">por mano</div>' : '') + '<div style="margin-top:4px">' + kindPill(it.kind) + '</div></div></div>'; });
+      h += '<div class="ex"><div><div class="n">' + esc(def.name) + '</div><div class="r">' + targetTxt(def, it.target) + (it.optional ? ' · opcional' : '') + ' · ' + esc(it.reason) + (it.cue ? '<br>' + esc(it.cue) : '') + '</div></div><div class="w">' + wTxt(def, it.weight) + (def.per_hand && it.weight > 0 ? '<div class="r" style="font-weight:600">por mano</div>' : '') + '<div style="margin-top:4px">' + kindPill(it.kind) + '</div></div></div>'; });
     if (b.superset) h += '</div>';
   });
   h += '</div>';
@@ -552,7 +612,7 @@ function viewHoy() {
 function startSession(type) {
   var plan = L.buildPlan(type, S), exs = [];
   plan.forEach(function (b) { b.items.forEach(function (it) {
-    exs.push({ exercise_id: it.exercise_id, blk: b.block, superset: b.superset, target: it.target, reason: it.reason, kind: it.kind, estimate: it.estimate, sugW: it.weight, note: '',
+    exs.push({ exercise_id: it.exercise_id, cue: it.cue, optional: it.optional, skipped: false, blk: b.block, superset: b.superset, target: it.target, reason: it.reason, kind: it.kind, estimate: it.estimate, sugW: it.weight, note: '',
       sets: it.reps.map(function (r) { return { weight_kg: it.weight, v: r, rir: null, note: '', done: false }; }), open: 0 }); }); });
   D = { id: L.newId(), session_type: type, started_at: L.isoNow(), warmup_done: false, notes: '', knee_pain: null, exercises: exs };
   UI.open = {}; UI.exnote = {}; UI.snote = {}; UI.sheet = true; saveDraft();
@@ -564,11 +624,12 @@ function stepper(def, ei, i, f, val, label) {
 }
 function setForm(e, ei, i) {
   var def = EXS[e.exercise_id], s = e.sets[i], isB = def.type === 'bilbo', us = def.unit === 's';
-  var wl = (def.type === 'dominadas' || def.type === 'bodyweight') ? 'Lastre (kg)' : def.type === 'wallsit' ? 'Disco (kg)' : def.per_hand ? 'kg por mano' : 'Peso (kg)';
+  var wl = def.fixed_load_kg ? 'Total (kg)' : (def.type === 'dominadas' || def.type === 'bodyweight') ? 'Lastre (kg)' : def.type === 'wallsit' ? 'Disco (kg)' : def.per_hand ? 'kg por mano' : 'Peso (kg)';
   var vl = us ? 'Segundos' : def.per_leg ? 'Reps / pierna' : 'Reps';
   var tgt = isB ? 'al fallo técnico' : us ? 'objetivo ' + e.target.rep_min + ' s' : 'objetivo ' + (e.target.rep_min === e.target.rep_max ? e.target.rep_min : e.target.rep_min + '-' + e.target.rep_max);
   var h = '<div class="setform"><div class="lbl">Serie ' + (i + 1) + ' de ' + e.sets.length + '<span>' + tgt + '</span></div><div class="two">' + stepper(def, ei, i, 'w', s.weight_kg, wl) + stepper(def, ei, i, 'v', s.v, vl) + '</div>';
   if (def.type === 'barbell' || isB) { var pl = L.platesPerSide(s.weight_kg); h += '<div class="plates">' + (s.weight_kg > 15 ? (pl ? 'Discos por lado: ' + pl.map(fk).join(' + ') : 'Sin combinación exacta con tus discos') : 'Solo barra') + '</div>'; }
+  if (def.fixed_load_kg) h += '<div class="plates">Disco ' + fk(def.fixed_load_kg) + ' kg + mancuerna ' + fk(Math.max(0, s.weight_kg - def.fixed_load_kg)) + ' kg</div>';
   if (isB) {
     h += '<div class="plates">Si bajas de 15 reps se cierra el ciclo · RIR siempre 0</div><button class="btn primary" style="margin-top:12px" data-a="bilbolog" data-e="' + ei + '">' + (s.done ? 'Actualizar serie' : 'Registrar serie al fallo') + '</button>';
   } else {
@@ -580,20 +641,21 @@ function setForm(e, ei, i) {
   return h + '</div>';
 }
 function card(e, ei) {
+  if (e.skipped) return '<div class="excard" style="opacity:.65"><div class="exh"><div><h3>' + esc(EXS[e.exercise_id].name) + '</h3><div class="why" style="margin:4px 0 0">Omitido en esta sesión</div></div><button class="chip" data-a="unskip" data-e="' + ei + '">Retomar</button></div></div>';
   var def = EXS[e.exercise_id], n = e.sets.length, dn = e.sets.filter(function (s) { return s.done; }).length, us = def.unit === 's';
-  var h = '<div class="excard' + (dn === n ? ' fin' : '') + '"><div class="exh"><div><h3>' + esc(def.name) + '</h3><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill">' + targetTxt(def, e.target) + '</span>' + kindPill(e.kind) + '</div></div><span class="pill ' + (dn === n ? 'ok' : '') + '">' + dn + '/' + n + '</span></div><div class="why">' + esc(e.reason) + '</div>';
+  var h = '<div class="excard' + (dn === n ? ' fin' : '') + '"><div class="exh"><div><h3>' + esc(def.name) + '</h3><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill">' + targetTxt(def, e.target) + '</span>' + kindPill(e.kind) + (def.optional ? '<span class="pill blue">Opcional</span>' : '') + '</div></div><span class="pill ' + (dn === n ? 'ok' : '') + '">' + dn + '/' + n + '</span></div><div class="why">' + esc(e.reason) + (e.cue ? '<br>' + esc(e.cue) : '') + '</div>';
   e.sets.forEach(function (s, i) {
     if (i === e.open) { h += setForm(e, ei, i); return; }
     var vt = us ? s.v + ' s' : s.v + (def.type === 'bilbo' ? ' reps' : ' reps');
     if (s.done) h += '<button class="setrow done" data-a="openset" data-e="' + ei + '" data-i="' + i + '"><span>✓ Serie ' + (i + 1) + '</span><span><b>' + wTxt(def, s.weight_kg) + ' × ' + vt + '</b> <em>' + (def.type === 'bilbo' ? 'fallo' : 'RIR ' + s.rir) + '</em></span></button>';
     else h += '<button class="setrow" data-a="openset" data-e="' + ei + '" data-i="' + i + '"><span>Serie ' + (i + 1) + '</span><span>' + wTxt(def, s.weight_kg) + ' × ' + vt + '</span></button>';
   });
-  h += '<div class="mini"><button data-a="addset" data-e="' + ei + '">+ Serie extra</button><button data-a="exnote" data-e="' + ei + '">' + (e.note || UI.exnote[ei] ? 'Nota ✓' : 'Nota') + '</button></div>';
+  h += '<div class="mini"><button data-a="addset" data-e="' + ei + '">+ Serie extra</button>' + (def.optional ? '<button data-a="skip" data-e="' + ei + '">Omitir</button>' : '') + '<button data-a="exnote" data-e="' + ei + '">' + (e.note || UI.exnote[ei] ? 'Nota ✓' : 'Nota') + '</button></div>';
   if (UI.exnote[ei] || e.note) h += '<textarea class="txt" rows="2" data-a="exnote-in" data-e="' + ei + '" placeholder="Nota del ejercicio (opcional)">' + esc(e.note) + '</textarea>';
   return h + '</div>';
 }
 function sheetHtml() {
-  var ses = SES[D.session_type], tot = 0, dn = 0; D.exercises.forEach(function (e) { tot += e.sets.length; dn += e.sets.filter(function (s) { return s.done; }).length; });
+  var ses = SES[D.session_type], tot = 0, dn = 0; D.exercises.forEach(function (e) { if (e.skipped) return; tot += e.sets.length; dn += e.sets.filter(function (s) { return s.done; }).length; });
   var h = '<div class="sheet" id="sheet"><div class="shead"><button class="iconbtn" data-a="close" aria-label="Volver">' + ICON.back + '</button><div style="flex:1;min-width:0"><div style="font-weight:900;font-size:20px">' + ses.name + '</div><div class="bar" style="margin-top:6px"><i style="width:' + (tot ? dn / tot * 100 : 0) + '%"></i></div></div><span class="pill ac">' + dn + '/' + tot + '</span></div><div class="sbody">';
   h += '<button class="warm' + (D.warmup_done ? ' on' : '') + '" data-a="warm"><span class="check">' + ICON.check + '</span><span><b>20 min de calentamiento + abdominales</b><br><span class="sub">Recordatorio · no se registra por series</span></span></button>';
   var i = 0;
@@ -609,7 +671,7 @@ function sheetHtml() {
 }
 function finishModal() {
   var ses = SES[D.session_type], leg = ses.leg_day, tot = 0, dn = 0, vol = 0;
-  D.exercises.forEach(function (e) { tot += e.sets.length; e.sets.forEach(function (s) { if (s.done) { dn++; if (EXS[e.exercise_id].unit !== 's') vol += (s.weight_kg || 0) * (s.v || 0); } }); });
+  D.exercises.forEach(function (e) { if (e.skipped) return; tot += e.sets.length; e.sets.forEach(function (s) { if (s.done) { dn++; if (EXS[e.exercise_id].unit !== 's') vol += (s.weight_kg || 0) * (s.v || 0); } }); });
   var h = '<div class="modalbg"><div class="modal"><h3>Terminar ' + ses.name + '</h3><div class="sub">' + dn + ' series registradas · volumen ' + Math.round(vol).toLocaleString('es-ES') + ' kg' + (dn < tot ? ' · ' + (tot - dn) + ' sin registrar (no se guardarán)' : '') + '</div>';
   if (!D.warmup_done) h += '<div class="note">No marcaste el calentamiento + abdominales. Puedes guardarla igualmente.</div>';
   if (leg) {
@@ -631,15 +693,15 @@ function saveSession() {
   var ses = SES[D.session_type], now = new Date(), exs = [], vol = 0, nsets = 0, before = L.computeBilbo(S.bilbo_seed_history, S.sessions);
   D.exercises.forEach(function (e) {
     var def = EXS[e.exercise_id], us = def.unit === 's';
-    var sets = e.sets.filter(function (s) { return s.done; }).map(function (s) {
+    var sets = (e.skipped ? [] : e.sets).filter(function (s) { return s.done; }).map(function (s) {
       var rir = def.type === 'bilbo' ? 0 : s.rir, reps = us ? null : Math.round(s.v), w = s.weight_kg || 0;
       return { weight_kg: w, reps: reps, seconds: us ? Math.round(s.v) : null, rir: rir, e1rm_kg: us ? null : L.e1rm(w, reps, rir), note: s.note || '' };
     });
-    if (!sets.length) return;
+    if (!sets.length) { if (e.skipped) exs.push({ exercise_id: e.exercise_id, name: def.name, skipped: true, target: e.target, sets: [], note: e.note || '' }); return; }
     sets.forEach(function (s) { vol += L.setVolume(s); nsets++; });
     exs.push({ exercise_id: e.exercise_id, name: def.name, target: e.target, suggestion_reason: e.reason, sets: sets, note: e.note || '' });
   });
-  var sess = { id: D.id, date: L.isoNow(now), started_at: D.started_at, duration_min: Math.max(1, Math.round((now - new Date(D.started_at)) / 60000)), session_type: D.session_type, warmup_done: !!D.warmup_done,
+  var sess = { id: D.id, date: L.isoNow(now), started_at: D.started_at, duration_min: Math.max(1, Math.round((now - new Date(D.started_at)) / 60000)), session_type: D.session_type, program_version: L.PROGRAM_VERSION, warmup_done: !!D.warmup_done,
     knee_pain: ses.leg_day ? D.knee_pain : null, notes: D.notes || '', volume_kg: L.r2(vol), exercises: exs, updated_at: L.isoNow(now) };
   S.sessions.push(sess); save();
   var after = L.computeBilbo(S.bilbo_seed_history, S.sessions), msg = '';
@@ -665,18 +727,20 @@ function viewHist() {
     if (!list.length) return h + '<div class="card empty">Todavía no hay sesiones guardadas.<br>Tu primera aparecerá aquí al terminarla.</div>';
     list.forEach(function (s) {
       var open = UI.hexp[s.id], n = 0; s.exercises.forEach(function (e) { n += e.sets.length; });
-      h += '<div class="card"><button class="hs" data-a="hexp" data-id="' + s.id + '"><div class="t"><div><div style="font-weight:900;font-size:18px">' + SES[s.session_type].name + '</div><div class="sub">' + fdate(s.date) + ' · ' + ftime(s.date) + '</div></div><div style="text-align:right"><div style="font-weight:800">' + Math.round(s.volume_kg != null ? s.volume_kg : L.sessionVolume(s)).toLocaleString('es-ES') + ' kg</div><div class="sub">' + n + ' series' + (s.knee_pain != null ? ' · rodilla ' + s.knee_pain : '') + '</div></div></div></button>';
+      h += '<div class="card"><button class="hs" data-a="hexp" data-id="' + s.id + '"><div class="t"><div><div style="font-weight:900;font-size:18px">' + SES[s.session_type].name + '</div><div class="sub">' + fdate(s.date) + (s.time_unknown ? '' : ' · ' + ftime(s.date)) + (s.imported ? ' · importado' : '') + '</div></div><div style="text-align:right"><div style="font-weight:800">' + Math.round(s.volume_kg != null ? s.volume_kg : L.sessionVolume(s)).toLocaleString('es-ES') + ' kg</div><div class="sub">' + n + ' series' + (s.knee_pain != null ? ' · rodilla ' + s.knee_pain : (s.knee_pain_note ? ' · rodilla: ' + esc(s.knee_pain_note) : '')) + '</div></div></div></button>';
       if (open) {
         h += '<div class="hdet">';
         s.exercises.forEach(function (e) { var def = EXS[e.exercise_id] || { unit: 'reps', type: '' };
-          h += '<div class="e"><b>' + esc(e.name) + '</b><span class="s">' + e.sets.map(function (x) { return (def.unit === 's' ? x.seconds + ' s' : fk(x.weight_kg) + '×' + x.reps) + (x.rir != null && def.type !== 'bilbo' ? ' (' + x.rir + ')' : ''); }).join(' · ') + '</span>' + (e.note ? '<div class="s">📝 ' + esc(e.note) + '</div>' : '') + '</div>'; });
+          h += '<div class="e"><b>' + esc(e.name) + '</b><span class="s">' + (e.skipped ? 'Omitido' : '') + e.sets.map(function (x) { return (def.unit === 's' ? x.seconds + ' s' : fk(x.weight_kg) + '×' + x.reps) + (x.rir != null && def.type !== 'bilbo' ? ' (' + x.rir + ')' : ''); }).join(' · ') + '</span>' + (e.note ? '<div class="s">📝 ' + esc(e.note) + '</div>' : '') + (e.discomfort && !/^(\w+: )?sin molestias/i.test(e.discomfort) ? '<div class="s">⚠︎ ' + esc(e.discomfort) + '</div>' : '') + '</div>'; });
         h += (s.notes ? '<div class="s" style="margin-top:6px">📝 ' + esc(s.notes) + '</div>' : '') + '<div class="sub" style="margin-top:6px">Calentamiento: ' + (s.warmup_done ? 'hecho ✓' : 'no marcado') + ' · RIR entre paréntesis</div><button class="btn danger sm" style="margin-top:10px" data-a="hdel" data-id="' + s.id + '">Borrar sesión</button></div>';
       }
       h += '</div>';
     });
     return h;
   }
-  var ids = Object.keys(EXS);
+  var inProg = {}; L.ORDER.forEach(function (t) { SES[t].blocks.forEach(function (b) { b.ex.forEach(function (id) { inProg[id] = 1; }); }); });
+  var ids = Object.keys(EXS).filter(function (id) { return inProg[id] || L.history(id, S.sessions).length; });
+  if (ids.indexOf(UI.exSel) < 0) UI.exSel = ids[0];
   h += '<select class="sel" data-a="exsel">' + ids.map(function (id) { return '<option value="' + id + '"' + (id === UI.exSel ? ' selected' : '') + '>' + esc(EXS[id].name) + '</option>'; }).join('') + '</select>';
   var def = EXS[UI.exSel], ser = exSeriesOf(UI.exSel);
   var ms = []; if (ser.some(function (x) { return x.e1rm != null; })) ms.push(['e1rm', '1RM est.']); if (ser.some(function (x) { return x.weight > 0; })) ms.push([ 'weight', def.type === 'wallsit' ? 'Disco' : def.type === 'bilbo' ? 'Peso' : 'Peso máx.']); ms.push(['top', def.unit === 's' ? 'Segundos' : 'Reps máx.']);
@@ -796,6 +860,8 @@ document.addEventListener('click', function (ev) {
     case 'step': { var e = D.exercises[ei], s = e.sets[i], def = EXS[e.exercise_id], d = +el.dataset.d;
       if (el.dataset.f === 'w') s.weight_kg = L.stepWeight(def, s.weight_kg || 0, d); else { var st = def.unit === 's' ? 5 : 1; s.v = Math.max(0, Math.round((s.v || 0) + d * st)); }
       buzz(); saveDraft(); render(); break; }
+    case 'skip': D.exercises[ei].skipped = true; saveDraft(); render(); break;
+    case 'unskip': D.exercises[ei].skipped = false; saveDraft(); render(); break;
     case 'rir': logSet(ei, +el.dataset.r); break;
     case 'bilbolog': D.exercises[ei].open = 0; logSet(ei, 0); break;
     case 'openset': D.exercises[ei].open = i; render(); break;
@@ -816,7 +882,7 @@ document.addEventListener('click', function (ev) {
     case 'copy': doCopy(); break;
     case 'importpick': document.getElementById('file').click(); break;
     case 'importpaste': doImport(document.getElementById('paste').value); break;
-    case 'wipe': if (confirm('¿Borrar TODOS los datos de este móvil? Esto no se puede deshacer. Exporta antes si dudas.') && confirm('Última confirmación: se borrarán todas las sesiones.')) { S = L.defaultData(); D = null; save(); saveDraft(); UI.sheet = false; render(); toast('Datos borrados'); } break;
+    case 'wipe': if (confirm('¿Borrar TODOS los datos de este móvil? Esto no se puede deshacer. Exporta antes si dudas.') && confirm('Última confirmación: se borrarán todas las sesiones.')) { S = L.defaultData(); S.settings.history_seeded = HIST_TAG; D = null; save(); saveDraft(); UI.sheet = false; render(); toast('Datos borrados'); } break;
   }
 });
 document.addEventListener('change', function (ev) {
@@ -834,9 +900,18 @@ document.addEventListener('input', function (ev) {
 });
 document.addEventListener('focusin', function (ev) { var el = ev.target; if (el.tagName === 'INPUT' && el.dataset.a === 'inp') setTimeout(function () { try { el.select(); } catch (e) {} }, 0); });
 render();
+if (seededNow) setTimeout(function () { toast('Historial previo añadido: ' + seededNow + ' sesiones'); }, 700);
 if (D) { UI.sheet = false; }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  var hadCtl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadCtl) return;
+    if (!D && !UI.sheet && !sessionStorage.getItem('gym.reloaded')) { sessionStorage.setItem('gym.reloaded', '1'); location.reload(); }
+    else toast('Hay una versión nueva: se aplicará al volver a abrir la app');
+  });
+}
 window.__gym = { get data() { return S; }, get draft() { return D; }, render: render };
 })();
 </script>
