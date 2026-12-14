@@ -108,6 +108,9 @@ select.sel{width:100%;height:52px;border-radius:14px;background:var(--s2);border
 .note{background:rgba(92,200,255,.08);border:1px solid rgba(92,200,255,.25);border-radius:14px;padding:12px 14px;font-size:14px;margin-top:12px}
 .file{display:none}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.notify{display:inline-flex;align-items:center;gap:7px;margin:16px 2px 0;padding:6px 12px;border-radius:99px;font-size:12.5px;font-weight:700;background:var(--s2);color:var(--mu);border:1px solid var(--line)}.notify .ndot{width:7px;height:7px;border-radius:50%;background:var(--mu)}.notify.ok{color:var(--ok)}.notify.ok .ndot{background:var(--ok)}.notify.warn{color:var(--warn)}.notify.warn .ndot{background:var(--warn)}
+.keyrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.keyrow .txt{margin-top:0}.keyrow .btn{min-width:92px}
+.note.ok{border-color:rgba(63,224,160,.4);color:var(--ok)}.note.bad{border-color:rgba(255,95,112,.4);color:var(--bad)}.note.warn{border-color:rgba(255,181,69,.4);color:var(--warn)}
 </style>
 </head>
 <body>
@@ -117,7 +120,7 @@ select.sel{width:100%;height:52px;border-radius:14px;background:var(--s2);border
 <script id="logic">
 (function (root) {
 'use strict';
-var APP_VERSION = '1.2.0';
+var APP_VERSION = '1.3.0';
 var PROGRAM_VERSION = 2;
 var SCHEMA_VERSION = 1;
 var C = { BAR_KG: 15, BAR_INC: 2.5, BAR_MAX: 92.5, DB_MIN: 4, DB_MAX: 40, DB_STEP: 1.5, LASTRE_STEP: 2.5,
@@ -752,7 +755,7 @@ function saveSession() {
     if (closed.length > before.cycles.filter(function (c) { return c.status === 'closed'; }).length) { var c = closed[closed.length - 1]; msg = '🔁 <b>Ciclo ' + c.cycle + ' cerrado</b> (' + bs.sets[0].reps + ' reps &lt; 15). 1RM de referencia: <b>' + fk(c.reference_1rm_kg) + ' kg</b>. El ciclo ' + (c.cycle + 1) + ' empieza con <b>' + fk(c.next_cycle_start_kg) + ' kg</b> (50 %).'; }
     else msg = 'Bilbo: ' + fk(bs.sets[0].weight_kg) + ' kg × ' + bs.sets[0].reps + '. Próxima serie: <b>' + fk(after.next_weight) + ' kg</b>.';
   }
-  UI.saved = { name: ses.name, sets: nsets, volume: vol, bilbo: msg, next: SES[L.nextSessionType(S.sessions)].name };
+  notifySaved(sess); UI.saved = { name: ses.name, sets: nsets, volume: vol, bilbo: msg, next: SES[L.nextSessionType(S.sessions)].name };
   D = null; saveDraft(); UI.sheet = false; UI.pick = null; UI.modal = 'saved'; UI.tab = 'hoy';
 }
 
@@ -831,6 +834,7 @@ function viewDatos() {
   h += '<div class="kpis" style="margin-top:14px"><div class="kpi"><b>' + n + '</b><span>Sesiones</span></div><div class="kpi"><b>' + (last ? fshort(new Date(last.date)) : '–') + '</b><span>Última</span></div><div class="kpi"><b>' + (S.settings.last_export_at ? fshort(new Date(S.settings.last_export_at)) : 'nunca') + '</b><span>Último export</span></div></div>';
   h += '<h2>Exportar</h2><div class="card"><button class="btn primary" data-a="export">Exportar datos</button><div class="sub" style="margin:10px 2px 12px">Genera <span class="mono">gym-data-AAAA-MM-DD.json</span> con todo el historial y abre el menú de compartir del móvil para enviarlo por chat.</div><div class="row"><button class="btn sm" data-a="copy">Copiar JSON</button><button class="btn sm" data-a="download">Descargar</button></div></div>';
   h += '<h2>Importar</h2><div class="card"><button class="btn" data-a="importpick">Importar datos (.json)</button><input class="file" id="file" type="file" accept=".json,application/json"><div class="sub" style="margin:10px 2px">Restaura una copia: se fusiona por id de sesión y gana la versión más reciente. No borra nada.</div><textarea class="txt" id="paste" rows="2" placeholder="…o pega aquí el JSON">' + esc(UI.importText) + '</textarea><button class="btn sm ghost" style="margin-top:8px" data-a="importpaste">Importar texto pegado</button></div>';
+  h += settingsHtml();
   h += '<h2>Zona delicada</h2><div class="card"><button class="btn danger" data-a="wipe">Borrar todos los datos</button><div class="sub" style="margin:10px 2px 0">Elimina sesiones y la sesión en curso. Se conserva el histórico previo del Bilbo (50 kg × 32).</div></div>';
   h += '<p class="sub" style="margin:16px 2px">Entreno v' + L.APP_VERSION + ' · esquema de datos v' + L.SCHEMA_VERSION + '. Si usas el navegador sin instalar la app, iOS puede borrar los datos de webs que no abres en varios días: instala la app en la pantalla de inicio y exporta de vez en cuando.</p>';
   return h;
@@ -863,6 +867,105 @@ function doImport(text) {
   } catch (e) { toast('No se pudo importar: ' + e.message); }
 }
 
+
+/* ---------- Aviso a Gymbro (webhook) ----------
+   La clave NO está en el código: Carlos la pega en Datos → Ajustes y se guarda solo en este móvil (localStorage). */
+var HOOK_URL = 'https://api2.cursor.sh/automations/webhook/9104fc72-e0ee-56b5-8a94-408447b9ce78';
+var KEY_LS = 'gymapp.notify.key.v1', Q_LS = 'gymapp.notify.queue.v1', ST_LS = 'gymapp.notify.status.v1';
+var MAX_EXPORT_BYTES = 200 * 1024, HOOK_TIMEOUT = 15000;
+var N = { sending: false, again: false, test: null, show: false, timer: null };
+function getKey() { try { return (localStorage.getItem(KEY_LS) || '').trim(); } catch (e) { return ''; } }
+function setKey(k) { try { k = (k || '').trim(); if (k) localStorage.setItem(KEY_LS, k); else localStorage.removeItem(KEY_LS); } catch (e) {} }
+function getQ() { try { var q = JSON.parse(localStorage.getItem(Q_LS) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
+function setQ(q) { try { localStorage.setItem(Q_LS, JSON.stringify(q)); } catch (e) {} }
+function getSt() { try { return JSON.parse(localStorage.getItem(ST_LS) || '{}') || {}; } catch (e) { return {}; } }
+function setSt(o) { try { localStorage.setItem(ST_LS, JSON.stringify(o)); } catch (e) {} }
+function bytes(str) { try { return new TextEncoder().encode(str).length; } catch (e) { return str.length; } }
+function enqueue(sess) {
+  var q = getQ().filter(function (x) { return x.session_id !== sess.id; });
+  q.push({ session_id: sess.id, session: sess, queued_at: L.isoNow(), attempts: 0 });
+  setQ(q);
+}
+function buildPayload(sess) {
+  var p = { schema_version: L.SCHEMA_VERSION, sent_at: L.isoNow(), app_version: L.APP_VERSION, session: sess, export: L.buildExport(S) };
+  if (bytes(JSON.stringify(p.export)) > MAX_EXPORT_BYTES) { delete p.export; p.export_omitted = true; p.export_omitted_reason = 'export_too_large'; }
+  return p;
+}
+/* POST con las cabeceras pedidas. Devuelve { ok, status, blocked, offline, timeout }. */
+function postHook(body, key) {
+  var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, to = null;
+  var opts = { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key }, body: JSON.stringify(body) };
+  if (ctl) { opts.signal = ctl.signal; to = setTimeout(function () { ctl.abort(); }, HOOK_TIMEOUT); }
+  return fetch(HOOK_URL, opts).then(function (r) { if (to) clearTimeout(to); return { ok: r.ok, status: r.status }; },
+    function (e) { if (to) clearTimeout(to); var off = navigator.onLine === false; return { ok: false, status: 0, blocked: !off, offline: off, timeout: !!(e && e.name === 'AbortError') }; });
+}
+function resultText(r) {
+  if (r.ok) return 'OK (' + r.status + ')';
+  if (r.status) return 'Error HTTP ' + r.status + (r.status === 401 || r.status === 403 ? ' · revisa la clave' : '');
+  if (r.offline) return 'Sin conexión';
+  if (r.timeout) return 'Sin respuesta (tiempo agotado)';
+  return 'Bloqueado por el navegador (CORS) o sin conexión';
+}
+function scheduleRetry() { clearTimeout(N.timer); N.timer = setTimeout(function () { flushQueue(); }, 60000); }
+async function flushQueue() {
+  var key = getKey();
+  if (!key) return;                       /* sin clave: no se envía nada ni se muestra ningún error */
+  if (N.sending) { N.again = true; return; }
+  N.sending = true;
+  try {
+    var ids = getQ().map(function (x) { return x.session_id; });
+    for (var i = 0; i < ids.length; i++) {
+      var item = getQ().filter(function (x) { return x.session_id === ids[i]; })[0];
+      if (!item) continue;
+      var r = await postHook(buildPayload(item.session), key);
+      var q = getQ();
+      if (r.ok) { setQ(q.filter(function (x) { return x.session_id !== ids[i]; })); setSt({ last_ok_at: L.isoNow() }); }
+      else {
+        q.forEach(function (x) { if (x.session_id === ids[i]) { x.attempts = (x.attempts || 0) + 1; x.last_error = resultText(r); x.last_attempt_at = L.isoNow(); } });
+        setQ(q); setSt(Object.assign(getSt(), { last_error: resultText(r), last_error_at: L.isoNow() }));
+        break;                             /* si falla uno, los demás también fallarán ahora */
+      }
+    }
+  } finally {
+    N.sending = false;
+    if (getQ().length && getKey()) scheduleRetry();
+    if (N.again) { N.again = false; setTimeout(flushQueue, 0); }
+    refreshNotify();
+  }
+}
+function notifySaved(sess) {
+  if (!getKey()) return;
+  enqueue(sess); refreshNotify(); flushQueue();
+}
+function notifyHtml() {
+  if (!getKey()) return '';
+  var q = getQ(), st = getSt(), txt, cls;
+  if (q.length) { txt = 'Pendiente de enviar (' + q.length + ')'; cls = 'warn'; }
+  else if (st.last_ok_at) { txt = 'Aviso enviado'; cls = 'ok'; }
+  else return '';
+  return '<div class="notify ' + cls + '" data-a="tab" data-t="datos"><span class="ndot"></span>' + txt + '</div>';
+}
+function refreshNotify() { document.querySelectorAll('.notify').forEach(function (n) { n.remove(); }); if (UI.tab === 'hoy' && !UI.sheet) { var v = document.getElementById('view'); if (v) v.insertAdjacentHTML('beforeend', notifyHtml()); } if (UI.tab === 'datos') { var d = document.getElementById('notify-datos'); if (d) d.outerHTML = '<div id="notify-datos">' + notifyHtml().replace('data-a="tab" data-t="datos"', '') + '</div>'; } }
+async function testHook() {
+  var key = getKey();
+  if (!key) { N.test = { text: 'Primero guarda la clave de aviso.', cls: 'warn' }; render(); return; }
+  N.test = { text: 'Enviando…', cls: '' }; render();
+  var r = await postHook({ test: true }, key);
+  N.test = { text: resultText(r), cls: r.ok ? 'ok' : 'bad' }; render();
+}
+function settingsHtml() {
+  var key = getKey(), q = getQ(), st = getSt();
+  var h = '<h2>Ajustes</h2><div class="card"><label class="fl" for="hookkey">Clave de aviso</label>';
+  h += '<div class="keyrow"><input class="txt" id="hookkey" type="' + (N.show ? 'text' : 'password') + '" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí la clave" value="' + esc(key) + '"><button class="btn sm" data-a="keyshow">' + (N.show ? 'Ocultar' : 'Mostrar') + '</button></div>';
+  h += '<div class="row" style="margin-top:10px"><button class="btn sm primary" data-a="keysave">Guardar clave</button><button class="btn sm" data-a="hooktest">Probar aviso</button></div>';
+  if (key) h += '<button class="btn sm ghost" style="margin-top:10px" data-a="keyclear">Quitar clave</button>';
+  if (N.test) h += '<div class="note ' + N.test.cls + '" id="testresult">' + esc(N.test.text) + '</div>';
+  h += '<div id="notify-datos">' + notifyHtml().replace('data-a="tab" data-t="datos"', '') + '</div>';
+  if (key && q.length) h += '<button class="btn sm" style="margin-top:10px" data-a="hookretry">Reintentar ahora (' + q.length + ')</button>' + (q[0].last_error ? '<div class="sub" style="margin-top:6px">Último intento: ' + esc(q[0].last_error) + '</div>' : '');
+  h += '<div class="sub" style="margin:10px 2px 0">Al guardar una sesión, la app avisa a tu entrenador. ' + (key ? 'La clave se guarda solo en este móvil.' : 'Sin clave no se envía nada.') + ' La clave nunca se incluye en las exportaciones.</div></div>';
+  return h;
+}
+
 /* ---------- render ---------- */
 function tabbar() {
   var t = [['hoy', 'Hoy', ICON.hoy], ['hist', 'Historial', ICON.hist], ['res', 'Resumen', ICON.res], ['datos', 'Datos', ICON.datos]];
@@ -870,7 +973,7 @@ function tabbar() {
 }
 function render() {
   var app = document.getElementById('app'), sh = document.getElementById('sheet'), sy = window.scrollY, ss = sh ? sh.scrollTop : 0;
-  var v = UI.tab === 'hoy' ? viewHoy() : UI.tab === 'hist' ? viewHist() : UI.tab === 'res' ? viewRes() : viewDatos();
+  var v = UI.tab === 'hoy' ? notifyHtml() + viewHoy() : UI.tab === 'hist' ? viewHist() : UI.tab === 'res' ? viewRes() : viewDatos();
   var html = '<main id="view">' + v + '</main>' + tabbar();
   if (UI.sheet && D) html += sheetHtml();
   if (UI.modal === 'finish' && D) html += finishModal();
@@ -891,6 +994,11 @@ function logSet(ei, rir) {
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-a]'); if (!el) return; var a = el.dataset.a, ei = +el.dataset.e, i = +el.dataset.i;
   switch (a) {
+    case 'keyshow': N.show = !N.show; var ki = document.getElementById('hookkey'), kv0 = ki ? ki.value : null; render(); if (kv0 != null && document.getElementById('hookkey')) document.getElementById('hookkey').value = kv0; break;
+    case 'keysave': { var kv = document.getElementById('hookkey').value; setKey(kv); N.test = null; render(); toast(getKey() ? 'Clave guardada' : 'Clave vacía: no se enviará nada'); if (getKey()) flushQueue(); break; }
+    case 'keyclear': setKey(''); N.test = null; render(); toast('Clave quitada'); break;
+    case 'hooktest': testHook(); break;
+    case 'hookretry': flushQueue(); break;
     case 'tab': UI.tab = el.dataset.t; window.scrollTo(0, 0); render(); break;
     case 'pick': UI.pick = el.dataset.t; render(); break;
     case 'start': startSession(UI.pick || nextType()); render(); break;
@@ -941,6 +1049,8 @@ document.addEventListener('input', function (ev) {
 });
 document.addEventListener('focusin', function (ev) { var el = ev.target; if (el.tagName === 'INPUT' && el.dataset.a === 'inp') setTimeout(function () { try { el.select(); } catch (e) {} }, 0); });
 render();
+flushQueue();
+window.addEventListener('online', function () { flushQueue(); });
 if (seededNow) setTimeout(function () { toast('Historial previo añadido: ' + seededNow + ' sesiones'); }, 700);
 if (D) { UI.sheet = false; }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
