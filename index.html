@@ -120,7 +120,7 @@ select.sel{width:100%;height:52px;border-radius:14px;background:var(--s2);border
 <script id="logic">
 (function (root) {
 'use strict';
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.4.0';
 var PROGRAM_VERSION = 2;
 var SCHEMA_VERSION = 1;
 var C = { BAR_KG: 15, BAR_INC: 2.5, BAR_MAX: 92.5, DB_MIN: 4, DB_MAX: 40, DB_STEP: 1.5, LASTRE_STEP: 2.5,
@@ -868,22 +868,40 @@ function doImport(text) {
 }
 
 
-/* ---------- Aviso a Gymbro (webhook) ----------
-   La clave NO está en el código: Carlos la pega en Datos → Ajustes y se guarda solo en este móvil (localStorage). */
-var HOOK_URL = 'https://api2.cursor.sh/automations/webhook/9104fc72-e0ee-56b5-8a94-408447b9ce78';
-var KEY_LS = 'gymapp.notify.key.v1', Q_LS = 'gymapp.notify.queue.v1', ST_LS = 'gymapp.notify.status.v1';
-var MAX_EXPORT_BYTES = 200 * 1024, HOOK_TIMEOUT = 15000;
+/* ---------- Aviso a Gymbro (a través del repositorio privado gym-data) ----------
+   El token NO está en el código: Carlos lo pega en Datos → Ajustes y se guarda solo en este móvil (localStorage).
+   Cada sesión guardada se sube como archivo inbox/<AAAA-MM-DD>_<tipo>_<timestamp>.json con la API de contenidos de GitHub;
+   un workflow del repositorio lo reenvía al webhook de Gymbro. */
+var GH_API = 'https://api.github.com/repos/CarlosAnguita/gym-data/contents/';
+var TOK_LS = 'gymapp.gh.token.v1', OLD_KEY_LS = 'gymapp.notify.key.v1', Q_LS = 'gymapp.notify.queue.v1', ST_LS = 'gymapp.notify.status.v1';
+var MAX_EXPORT_BYTES = 200 * 1024, HOOK_TIMEOUT = 20000;
 var N = { sending: false, again: false, test: null, show: false, timer: null };
-function getKey() { try { return (localStorage.getItem(KEY_LS) || '').trim(); } catch (e) { return ''; } }
-function setKey(k) { try { k = (k || '').trim(); if (k) localStorage.setItem(KEY_LS, k); else localStorage.removeItem(KEY_LS); } catch (e) {} }
+try { localStorage.removeItem(OLD_KEY_LS); } catch (e) {}   /* la antigua «clave de aviso» ya no sirve: se borra */
+function getKey() { try { return (localStorage.getItem(TOK_LS) || '').trim(); } catch (e) { return ''; } }
+function setKey(k) { try { k = (k || '').trim(); if (k) localStorage.setItem(TOK_LS, k); else localStorage.removeItem(TOK_LS); } catch (e) {} }
 function getQ() { try { var q = JSON.parse(localStorage.getItem(Q_LS) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
 function setQ(q) { try { localStorage.setItem(Q_LS, JSON.stringify(q)); } catch (e) {} }
 function getSt() { try { return JSON.parse(localStorage.getItem(ST_LS) || '{}') || {}; } catch (e) { return {}; } }
 function setSt(o) { try { localStorage.setItem(ST_LS, JSON.stringify(o)); } catch (e) {} }
 function bytes(str) { try { return new TextEncoder().encode(str).length; } catch (e) { return str.length; } }
+function b64utf8(str) {
+  var u = new TextEncoder().encode(str), bin = '';
+  for (var i = 0; i < u.length; i += 0x2000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x2000));
+  return btoa(bin);
+}
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function fileStamp(d) { return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()) + '-' + String(d.getTime()).slice(-5); }
+function inboxName(sess) {
+  var d = new Date(sess.date); if (isNaN(d)) d = new Date();
+  var day = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  var tipo = String(sess.session_type || 'sesion').replace(/_/g, '-').replace(/[^a-z0-9-]/gi, '');
+  return 'inbox/' + day + '_' + tipo + '_' + fileStamp(new Date()) + '.json';
+}
 function enqueue(sess) {
-  var q = getQ().filter(function (x) { return x.session_id !== sess.id; });
-  q.push({ session_id: sess.id, session: sess, queued_at: L.isoNow(), attempts: 0 });
+  var q = getQ(), old = q.filter(function (x) { return x.session_id === sess.id; })[0];
+  q = q.filter(function (x) { return x.session_id !== sess.id; });
+  /* mismo nombre de archivo en los reintentos: así un reintento nunca duplica el archivo */
+  q.push({ session_id: sess.id, session: sess, filename: old && old.filename ? old.filename : inboxName(sess), queued_at: old ? old.queued_at : L.isoNow(), attempts: old ? old.attempts : 0 });
   setQ(q);
 }
 function buildPayload(sess) {
@@ -891,25 +909,38 @@ function buildPayload(sess) {
   if (bytes(JSON.stringify(p.export)) > MAX_EXPORT_BYTES) { delete p.export; p.export_omitted = true; p.export_omitted_reason = 'export_too_large'; }
   return p;
 }
-/* POST con las cabeceras pedidas. Devuelve { ok, status, blocked, offline, timeout }. */
-function postHook(body, key) {
+/* PUT del archivo a GitHub. Devuelve { ok, status, offline, timeout, exists }. */
+function putGithub(path, obj, token, message) {
   var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, to = null;
-  var opts = { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key }, body: JSON.stringify(body) };
+  var opts = { method: 'PUT', headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: message, content: b64utf8(JSON.stringify(obj, null, 2) + '\n') }) };
   if (ctl) { opts.signal = ctl.signal; to = setTimeout(function () { ctl.abort(); }, HOOK_TIMEOUT); }
-  return fetch(HOOK_URL, opts).then(function (r) { if (to) clearTimeout(to); return { ok: r.ok, status: r.status }; },
-    function (e) { if (to) clearTimeout(to); var off = navigator.onLine === false; return { ok: false, status: 0, blocked: !off, offline: off, timeout: !!(e && e.name === 'AbortError') }; });
+  return fetch(GH_API + path, opts).then(function (r) {
+    if (to) clearTimeout(to);
+    if (r.status !== 422) return { ok: r.ok, status: r.status };
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      var txt = JSON.stringify(j || {});
+      var exists = /sha/i.test(txt) && /supplied|already exists/i.test(txt);
+      return { ok: exists, status: 422, exists: exists };
+    });
+  }, function (e) { if (to) clearTimeout(to); var off = navigator.onLine === false; return { ok: false, status: 0, offline: off, timeout: !!(e && e.name === 'AbortError') }; });
 }
 function resultText(r) {
-  if (r.ok) return 'OK (' + r.status + ')';
-  if (r.status) return 'Error HTTP ' + r.status + (r.status === 401 || r.status === 403 ? ' · revisa la clave' : '');
+  if (r.ok) return r.exists ? 'OK (el archivo ya estaba subido)' : 'OK (' + r.status + ')';
+  if (r.status === 401) return 'Token inválido o caducado (401)';
+  if (r.status === 403 || r.status === 404) return 'Sin permiso o repositorio no encontrado (' + r.status + ')';
+  if (r.status === 409) return 'Conflicto en GitHub (409): vuelve a intentarlo';
+  if (r.status === 422) return 'GitHub rechazó el archivo (422)';
+  if (r.status === 429) return 'Demasiadas peticiones (429): inténtalo más tarde';
+  if (r.status) return 'Error HTTP ' + r.status;
   if (r.offline) return 'Sin conexión';
   if (r.timeout) return 'Sin respuesta (tiempo agotado)';
-  return 'Bloqueado por el navegador (CORS) o sin conexión';
+  return 'No se pudo conectar con GitHub (sin conexión o bloqueado por el navegador)';
 }
 function scheduleRetry() { clearTimeout(N.timer); N.timer = setTimeout(function () { flushQueue(); }, 60000); }
 async function flushQueue() {
   var key = getKey();
-  if (!key) return;                       /* sin clave: no se envía nada ni se muestra ningún error */
+  if (!key) return;                       /* sin token: no se envía nada ni se muestra ningún error */
   if (N.sending) { N.again = true; return; }
   N.sending = true;
   try {
@@ -917,7 +948,8 @@ async function flushQueue() {
     for (var i = 0; i < ids.length; i++) {
       var item = getQ().filter(function (x) { return x.session_id === ids[i]; })[0];
       if (!item) continue;
-      var r = await postHook(buildPayload(item.session), key);
+      if (!item.filename) { item.filename = inboxName(item.session); var qq = getQ(); qq.forEach(function (x) { if (x.session_id === item.session_id && !x.filename) x.filename = item.filename; }); setQ(qq); }
+      var r = await putGithub(item.filename, buildPayload(item.session), key, 'Aviso de sesión ' + item.filename.replace('inbox/', ''));
       var q = getQ();
       if (r.ok) { setQ(q.filter(function (x) { return x.session_id !== ids[i]; })); setSt({ last_ok_at: L.isoNow() }); }
       else {
@@ -948,21 +980,22 @@ function notifyHtml() {
 function refreshNotify() { document.querySelectorAll('.notify').forEach(function (n) { n.remove(); }); if (UI.tab === 'hoy' && !UI.sheet) { var v = document.getElementById('view'); if (v) v.insertAdjacentHTML('beforeend', notifyHtml()); } if (UI.tab === 'datos') { var d = document.getElementById('notify-datos'); if (d) d.outerHTML = '<div id="notify-datos">' + notifyHtml().replace('data-a="tab" data-t="datos"', '') + '</div>'; } }
 async function testHook() {
   var key = getKey();
-  if (!key) { N.test = { text: 'Primero guarda la clave de aviso.', cls: 'warn' }; render(); return; }
+  if (!key) { N.test = { text: 'Primero guarda el token de GitHub.', cls: 'warn' }; render(); return; }
   N.test = { text: 'Enviando…', cls: '' }; render();
-  var r = await postHook({ test: true }, key);
+  var name = 'inbox/test_' + fileStamp(new Date()) + '.json';
+  var r = await putGithub(name, { test: true }, key, 'Prueba de aviso');
   N.test = { text: resultText(r), cls: r.ok ? 'ok' : 'bad' }; render();
 }
 function settingsHtml() {
-  var key = getKey(), q = getQ(), st = getSt();
-  var h = '<h2>Ajustes</h2><div class="card"><label class="fl" for="hookkey">Clave de aviso</label>';
-  h += '<div class="keyrow"><input class="txt" id="hookkey" type="' + (N.show ? 'text' : 'password') + '" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí la clave" value="' + esc(key) + '"><button class="btn sm" data-a="keyshow">' + (N.show ? 'Ocultar' : 'Mostrar') + '</button></div>';
-  h += '<div class="row" style="margin-top:10px"><button class="btn sm primary" data-a="keysave">Guardar clave</button><button class="btn sm" data-a="hooktest">Probar aviso</button></div>';
-  if (key) h += '<button class="btn sm ghost" style="margin-top:10px" data-a="keyclear">Quitar clave</button>';
+  var key = getKey(), q = getQ();
+  var h = '<h2>Ajustes</h2><div class="card"><label class="fl" for="hookkey">Token de GitHub</label>';
+  h += '<div class="keyrow"><input class="txt" id="hookkey" type="' + (N.show ? 'text' : 'password') + '" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí el token" value="' + esc(key) + '"><button class="btn sm" data-a="keyshow">' + (N.show ? 'Ocultar' : 'Mostrar') + '</button></div>';
+  h += '<div class="row" style="margin-top:10px"><button class="btn sm primary" data-a="keysave">Guardar token</button><button class="btn sm" data-a="hooktest">Probar aviso</button></div>';
+  if (key) h += '<button class="btn sm ghost" style="margin-top:10px" data-a="keyclear">Quitar token</button>';
   if (N.test) h += '<div class="note ' + N.test.cls + '" id="testresult">' + esc(N.test.text) + '</div>';
   h += '<div id="notify-datos">' + notifyHtml().replace('data-a="tab" data-t="datos"', '') + '</div>';
   if (key && q.length) h += '<button class="btn sm" style="margin-top:10px" data-a="hookretry">Reintentar ahora (' + q.length + ')</button>' + (q[0].last_error ? '<div class="sub" style="margin-top:6px">Último intento: ' + esc(q[0].last_error) + '</div>' : '');
-  h += '<div class="sub" style="margin:10px 2px 0">Al guardar una sesión, la app avisa a tu entrenador. ' + (key ? 'La clave se guarda solo en este móvil.' : 'Sin clave no se envía nada.') + ' La clave nunca se incluye en las exportaciones.</div></div>';
+  h += '<div class="sub" style="margin:10px 2px 0">Al guardar una sesión, la app la sube a tu repositorio privado gym-data y desde ahí llega a tu entrenador. ' + (key ? 'El token se guarda solo en este móvil.' : 'Sin token no se envía nada.') + ' El token nunca se incluye en las exportaciones.</div></div>';
   return h;
 }
 
@@ -995,8 +1028,8 @@ document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-a]'); if (!el) return; var a = el.dataset.a, ei = +el.dataset.e, i = +el.dataset.i;
   switch (a) {
     case 'keyshow': N.show = !N.show; var ki = document.getElementById('hookkey'), kv0 = ki ? ki.value : null; render(); if (kv0 != null && document.getElementById('hookkey')) document.getElementById('hookkey').value = kv0; break;
-    case 'keysave': { var kv = document.getElementById('hookkey').value; setKey(kv); N.test = null; render(); toast(getKey() ? 'Clave guardada' : 'Clave vacía: no se enviará nada'); if (getKey()) flushQueue(); break; }
-    case 'keyclear': setKey(''); N.test = null; render(); toast('Clave quitada'); break;
+    case 'keysave': { var kv = document.getElementById('hookkey').value; setKey(kv); N.test = null; render(); toast(getKey() ? 'Token guardado' : 'Token vacío: no se enviará nada'); if (getKey()) flushQueue(); break; }
+    case 'keyclear': setKey(''); N.test = null; render(); toast('Token quitado'); break;
     case 'hooktest': testHook(); break;
     case 'hookretry': flushQueue(); break;
     case 'tab': UI.tab = el.dataset.t; window.scrollTo(0, 0); render(); break;
