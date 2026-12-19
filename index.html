@@ -134,7 +134,7 @@ select.sel{width:100%;height:52px;border-radius:14px;background:var(--s2);border
 <script id="logic">
 (function (root) {
 'use strict';
-var APP_VERSION = '1.6.0';
+var APP_VERSION = '1.6.1';
 var PROGRAM_VERSION = 2;
 var SCHEMA_VERSION = 1;
 var C = { BAR_KG: 15, BAR_INC: 2.5, BAR_MAX: 92.5, DB_MIN: 4, DB_MAX: 40, DB_STEP: 1.5, LASTRE_STEP: 2.5,
@@ -203,10 +203,10 @@ var EXLIST = [
 var EX = {}, PEX = {}; EXLIST.forEach(function (e) { EX[e.id] = e; if (!e.extra_only) PEX[e.id] = e; });
 var SESSIONS = {
   torso_a: { name: 'Torso A', leg_day: false, blocks: [ { ex: ['bilbo'] }, { ex: ['remo_mancuerna'] }, { ex: ['press_inclinado_barra'] },
-    { superset: true, ex: ['elevaciones_laterales', 'pajaros'] }, { superset: true, ex: ['curl_inclinado', 'extension_triceps'] }, { ex: ['flexoextension_muneca'] } ] },
+    { ex: ['elevaciones_laterales'] }, { ex: ['pajaros'] }, { ex: ['curl_inclinado'] }, { ex: ['extension_triceps'] }, { ex: ['flexoextension_muneca'] } ] },
   pierna_a: { name: 'Pierna A', leg_day: true, blocks: [ { ex: ['sentadilla'] }, { ex: ['peso_muerto_rumano'] }, { ex: ['puente_gluteo_disco_mancuerna'] }, { ex: ['gemelo_de_pie'] }, { ex: ['sentadilla_pared'] } ] },
   torso_b: { name: 'Torso B', leg_day: false, blocks: [ { ex: ['dominadas'] }, { ex: ['press_banca_barra'] }, { ex: ['press_hombro'] }, { ex: ['remo_barra'] },
-    { ex: ['elevaciones_laterales'] }, { superset: true, ex: ['curl', 'extension_triceps'] } ] },
+    { ex: ['elevaciones_laterales'] }, { ex: ['curl'] }, { ex: ['extension_triceps'] } ] },
   pierna_b: { name: 'Pierna B', leg_day: true, blocks: [ { ex: ['peso_muerto'] }, { ex: ['sentadilla_pausa'] }, { ex: ['zancada_inversa'] }, { ex: ['puente_gluteo_una_pierna'] },
     { ex: ['elevacion_tibiales'] }, { ex: ['gemelo_una_pierna'] } ] }
 };
