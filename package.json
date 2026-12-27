@@ -1,0 +1,20 @@
+{
+  "name": "gym-app",
+  "version": "1.7.0",
+  "private": true,
+  "description": "PWA de registro de entrenos",
+  "scripts": {
+    "pack:3d": "python3 tools/pack-3d.py",
+    "build:player": "esbuild vendor/talktofit-player/index.ts --bundle --format=esm --platform=browser --target=es2020 --outfile=vendor/exercise-player.js --minify",
+    "test:unit": "node tests/unit.test.mjs",
+    "test:e2e": "playwright test",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "esbuild": "^0.25.9"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}
