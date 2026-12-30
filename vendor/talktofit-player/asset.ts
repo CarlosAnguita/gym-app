@@ -105,25 +105,25 @@ export class Library {
     return readClip(await (await get(`${this.base}/clips/${id}-${sex}.bin`, signal)).arrayBuffer())
   }
 
-  rig(name: string) {
-    return this.pair('rigs', name) as Promise<Asset<RigHeader>>
+  rig(name: string, signal?: AbortSignal) {
+    return this.pair('rigs', name, signal) as Promise<Asset<RigHeader>>
   }
 
-  equipment(name: string) {
-    return this.pair('equipment', name)
+  equipment(name: string, signal?: AbortSignal) {
+    return this.pair('equipment', name, signal)
   }
 
   skin(sex: Sex) {
     return `${this.base}/skins/${sex}.jpg`
   }
 
-  private pair(folder: string, name: string) {
+  private pair(folder: string, name: string, signal?: AbortSignal) {
     const path = `${this.base}/${folder}/${name}`
     let asset = this.shared.get(path)
     if (!asset) {
       asset = Promise.all([
-        get(`${path}.json`).then((r) => r.json() as Promise<Header>),
-        get(`${path}.bin`).then((r) => r.arrayBuffer()),
+        get(`${path}.json`, signal).then((r) => r.json() as Promise<Header>),
+        get(`${path}.bin`, signal).then((r) => r.arrayBuffer()),
       ]).then(([header, bytes]) => new Asset(header, bytes))
       // A failed download may be tried again.
       asset.catch(() => this.shared.delete(path))
