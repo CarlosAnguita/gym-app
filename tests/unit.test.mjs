@@ -37,10 +37,20 @@ function clipHeader(file) {
 }
 
 test('versión y caché', () => {
-  assert.equal(L.APP_VERSION, '1.7.0');
+  assert.equal(L.APP_VERSION, '1.7.1');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(sw, /entreno-v9/);
-  assert.doesNotMatch(sw, /entreno-v8/);
+  assert.match(sw, /entreno-v10/);
+  assert.match(sw, /entreno-3d-v1/);
+  assert.doesNotMatch(sw, /entreno-v9/);
+  assert.doesNotMatch(sw, /Promise\.all\(list\.map/);
+  assert.match(sw, /cacheFirst3d/);
+  assert.match(sw, /sameOrigin/);
+  const viewer = fs.readFileSync(path.join(root, 'js/viewer3d.js'), 'utf8');
+  assert.match(viewer, /openSeq/);
+  assert.match(viewer, /Reintentar/);
+  assert.match(viewer, /loading = null/);
+  const player = fs.readFileSync(path.join(root, 'vendor/exercise-player.js'), 'utf8');
+  assert.match(player, /forceContextLoss/);
 });
 
 test('exportación conserva esquema y no incluye el checklist', () => {
@@ -117,7 +127,9 @@ test('no hay modelo femenino ni catálogo completo', () => {
 test('la app no carga three.js al arrancar', () => {
   assert.equal(html.includes('vendor/exercise-player.js'), false);
   assert.match(html, /js\/viewer3d.js/);
+  assert.match(html, /js\/precache3d.js/);
   assert.match(html, /ensureViewer/);
+  assert.match(html, /Descargar todos los modelos 3D/);
 });
 
 if (failed) {

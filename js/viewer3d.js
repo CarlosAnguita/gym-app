@@ -3,6 +3,17 @@
   'use strict';
   var overlay = null, player = null, current = null, catalog = null, loading = null;
   var state = { speed: 1, playing: true, mistake: null, wrong: false };
+  var openSeq = 0, lastOpen = { slug: null, title: null };
+  var sharedLibrary = null, sharedSkins = null;
+  var LOAD_MS = 15000;
+  var viewerHold = false;
+
+  function holdPrecache() {
+    if (!viewerHold && root.Gym3DPrecache) { Gym3DPrecache.hold(); viewerHold = true; }
+  }
+  function releasePrecache() {
+    if (viewerHold && root.Gym3DPrecache) { Gym3DPrecache.release(); viewerHold = false; }
+  }
 
   function catalogReady() {
     if (catalog) return Promise.resolve(catalog);
@@ -14,16 +25,20 @@
         catalog = {};
         list.forEach(function (e) { catalog[e.id] = e; });
         return catalog;
+      }).catch(function (err) {
+        loading = null;
+        throw err;
       });
     }
     return loading;
   }
 
   function playerReady() {
-    if (root.__GymExercisePlayer) return Promise.resolve(root.__GymExercisePlayer);
+    if (root.__GymExercisePlayerMod) return Promise.resolve(root.__GymExercisePlayerMod);
     return import('../vendor/exercise-player.js').then(function (mod) {
+      root.__GymExercisePlayerMod = mod;
       root.__GymExercisePlayer = mod.ExercisePlayer;
-      return mod.ExercisePlayer;
+      return mod;
     });
   }
 
@@ -60,6 +75,20 @@
     }
   }
 
+  function showStatus(msg, retry) {
+    if (!overlay) return;
+    var st = overlay.querySelector('#v3dStatus');
+    if (!st) return;
+    st.hidden = false;
+    if (retry) {
+      st.innerHTML = '<div class="v3d-msg"></div><button type="button" class="chip" data-v3d="retry">Reintentar</button>';
+      st.querySelector('.v3d-msg').textContent = msg;
+    } else {
+      st.textContent = msg;
+    }
+    overlay.dataset.ready = '';
+  }
+
   function disposePlayer() {
     if (player) {
       try { player.dispose(); } catch (e) {}
@@ -68,12 +97,14 @@
   }
 
   function close() {
+    openSeq++;
     disposePlayer();
     if (overlay) overlay.remove();
     overlay = null;
     current = null;
     document.removeEventListener('keydown', onKey);
     document.body.classList.remove('v3d-open');
+    releasePrecache();
   }
 
   function onKey(ev) {
@@ -86,8 +117,47 @@
     else player.compare({ id: state.mistake.id, region: state.mistake.region }, state.wrong);
   }
 
+  function withTimeout(promise, ms, onTimeout) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var t = setTimeout(function () {
+        if (done) return;
+        done = true;
+        try { if (onTimeout) onTimeout(); } catch (e) {}
+        reject(new Error('Tiempo de espera agotado al cargar el modelo 3D'));
+      }, ms);
+      promise.then(function (v) {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        resolve(v);
+      }, function (err) {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        reject(err);
+      });
+    });
+  }
+
+  function bindContext(canvas, seq) {
+    canvas.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      if (seq !== openSeq || !overlay) return;
+      try { if (player) player.pause(); } catch (err) {}
+      showStatus('Se perdió el contexto 3D. Pulsa Reintentar para reconstruir el visor.', true);
+    });
+    canvas.addEventListener('webglcontextrestored', function () {
+      if (seq !== openSeq || !overlay || !lastOpen.slug) return;
+      open(lastOpen.slug, lastOpen.title);
+    });
+  }
+
   async function open(slug, title) {
+    lastOpen = { slug: slug, title: title || slug };
     close();
+    var seq = openSeq;
+    holdPrecache();
     state = { speed: 1, playing: true, mistake: null, wrong: false };
     overlay = el('<div class="v3d-bg" id="v3dBg" role="dialog" aria-modal="true" aria-labelledby="v3dTitle">' +
       '<div class="v3d" id="v3dPanel">' +
@@ -114,6 +184,7 @@
       if (!b) return;
       var a = b.dataset.v3d;
       if (a === 'close') close();
+      else if (a === 'retry') open(lastOpen.slug, lastOpen.title);
       else if (a === 'play' && player) {
         state.playing = !state.playing;
         if (state.playing) player.play(); else player.pause();
@@ -130,29 +201,65 @@
       }
     });
 
+    var localPlayer = null;
     try {
-      var cat = await catalogReady();
-      var ExercisePlayer = await playerReady();
-      if (!overlay) return;
+      var cat = await withTimeout(catalogReady(), LOAD_MS);
+      if (seq !== openSeq || !overlay) return;
+      var mod = await withTimeout(playerReady(), LOAD_MS);
+      if (seq !== openSeq || !overlay) return;
       current = cat[slug];
       if (!current) throw new Error('Este ejercicio no tiene modelo 3D empaquetado');
       overlay.querySelector('#v3dMistakes').innerHTML = mistakeButtons(current);
       var canvas = overlay.querySelector('#v3dCanvas');
-      player = new ExercisePlayer(canvas, { data: './data', accent: 0xc6f43d, background: 0x090b10 });
-      player.speed = 1;
-      var ok = await player.load(slug, 'male', current.muscles.map(function (m) { return m.share; }));
-      if (!overlay) { disposePlayer(); return; }
+      bindContext(canvas, seq);
+      if (!sharedLibrary) sharedLibrary = new mod.Library('./data');
+      if (!sharedSkins) sharedSkins = new Map();
+      localPlayer = new mod.ExercisePlayer(canvas, {
+        data: './data',
+        accent: 0xc6f43d,
+        background: 0x090b10,
+        library: sharedLibrary,
+        skins: sharedSkins,
+        sharedSkins: true
+      });
+      localPlayer.speed = 1;
+      var ok = await withTimeout(
+        localPlayer.load(slug, 'male', current.muscles.map(function (m) { return m.share; })),
+        LOAD_MS,
+        function () { try { localPlayer.dispose(); } catch (e) {} }
+      );
+      if (seq !== openSeq || !overlay) {
+        try { localPlayer.dispose(); } catch (e) {}
+        return;
+      }
       if (ok === false) throw new Error('Carga cancelada');
+      player = localPlayer;
+      localPlayer = null;
       overlay.querySelector('#v3dStatus').hidden = true;
       overlay.dataset.ready = '1';
       setPressed();
     } catch (err) {
-      if (!overlay) return;
-      var st = overlay.querySelector('#v3dStatus');
-      if (st) { st.hidden = false; st.textContent = 'No se pudo cargar el modelo 3D.'; }
+      if (localPlayer) {
+        try { localPlayer.dispose(); } catch (e) {}
+        localPlayer = null;
+      }
+      if (seq !== openSeq || !overlay) return;
+      disposePlayer();
+      var msg = (err && err.message) ? String(err.message) : 'No se pudo cargar el modelo 3D.';
+      if (/abort|cancel/i.test(msg)) msg = 'No se pudo cargar el modelo 3D.';
+      if (/Tiempo de espera/.test(msg)) msg = 'La carga del modelo 3D tardó demasiado.';
+      else if (!/no tiene modelo|catálogo|Tiempo/.test(msg)) msg = 'No se pudo cargar el modelo 3D.';
+      showStatus(msg, true);
       console.error(err);
     }
   }
 
-  root.Gym3DViewer = { open: open, close: close, get player() { return player; }, get state() { return state; } };
+  root.Gym3DViewer = {
+    open: open,
+    close: close,
+    get player() { return player; },
+    get state() { return state; },
+    get library() { return sharedLibrary; },
+    get openSeq() { return openSeq; }
+  };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

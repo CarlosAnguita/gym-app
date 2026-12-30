@@ -25,6 +25,10 @@ export interface PlayerOptions {
   onFrame?: (frame: number) => void
   /** A click on the body: 1 is the first muscle, 0 is none. */
   onMuscle?: (muscle: number) => void
+  /** Shared across viewer openings so rigs, equipment and textures stay in memory. */
+  library?: Library
+  skins?: Map<Sex, Promise<THREE.Texture>>
+  sharedSkins?: boolean
 }
 
 const FOV = 6
@@ -33,6 +37,8 @@ const BAD = 0xff2417
 const STEEL = [0xd4dcde, 0xbac1c2]
 const ease = (t: number) => t * t * (3 - 2 * t)
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const mobileGpu = () => matchMedia('(pointer: coarse)').matches || innerWidth <= 820
+const FRAME_MS = 1000 / 30
 
 interface View {
   target: THREE.Vector3
@@ -65,13 +71,17 @@ export class ExercisePlayer {
     most: { value: 0 },
   }
   private readonly accent = new THREE.Color()
-  private readonly skins = new Map<Sex, Promise<THREE.Texture>>()
+  private skins = new Map<Sex, Promise<THREE.Texture>>()
   private loaded: Loaded | null = null
   private request: AbortController | null = null
   private raf = 0
   private last = 0
+  private lastDraw = 0
   private clock = 0
   private running = true
+  private hidden = typeof document !== 'undefined' && document.hidden
+  private dirty = true
+  private readonly onVis = () => this.visibility()
   private weights: Weights = { good: 1 }
   private change: { from: Weights; to: string; time: number } | null = null
   private move: { from: View; to: View; time: number } | null = null
@@ -86,16 +96,18 @@ export class ExercisePlayer {
     readonly canvas: HTMLCanvasElement,
     private readonly options: PlayerOptions,
   ) {
-    this.library = new Library(options.data.replace(/\/$/, ''))
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+    this.library = options.library ?? new Library(options.data.replace(/\/$/, ''))
+    if (options.skins) this.skins = options.skins
+    const mobile = mobileGpu()
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, alpha: false })
+    const dpr = devicePixelRatio || 1
+    this.renderer.setPixelRatio(mobile ? Math.min(dpr >= 2.75 ? 1.25 : 1.5, dpr) : Math.min(2, dpr))
     this.setColors(options.accent ?? 0xff5a4e, options.background ?? null)
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c3cf, 1.5))
-    for (const [strength, ...at] of [[2.1, -2.5, 5, 3.5], [0.9, 2, 2, -3], [0.5, 1, 0, 2]]) {
-      const light = new THREE.DirectionalLight(0xffffff, strength)
-      light.position.set(at[0], at[1], at[2])
-      this.scene.add(light)
-    }
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c3cf, 1.7))
+    const key = new THREE.DirectionalLight(0xffffff, 2.3)
+    key.position.set(-2.5, 5, 3.5)
+    this.scene.add(key)
+    document.addEventListener('visibilitychange', this.onVis)
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enablePan = false
     this.controls.autoRotateSpeed = 1
@@ -136,11 +148,11 @@ export class ExercisePlayer {
     const clip = await this.library.clip(id, sex, request.signal)
     const { rig, prop, stationary, pieces = [], rigid = [] } = clip.header
     const [bones, moving, fixed, texture, ...machine] = await Promise.all([
-      this.library.rig(rig),
-      prop ? this.library.equipment(prop) : null,
-      stationary ? this.library.equipment(stationary) : null,
+      this.library.rig(rig, request.signal),
+      prop ? this.library.equipment(prop, request.signal) : null,
+      stationary ? this.library.equipment(stationary, request.signal) : null,
       this.texture(sex),
-      ...[...pieces.map(([name]) => name), ...rigid].map((name) => this.library.equipment(name)),
+      ...[...pieces.map(([name]) => name), ...rigid].map((name) => this.library.equipment(name, request.signal)),
     ])
     if (request.signal.aborted) return false
     const skin = new Skin(clip, bones)
@@ -259,11 +271,17 @@ export class ExercisePlayer {
   dispose() {
     this.request?.abort()
     cancelAnimationFrame(this.raf)
+    this.raf = 0
     this.size.disconnect()
     this.controls.dispose()
     this.clear()
-    for (const skin of this.skins.values()) void skin.then((t) => t.dispose())
+    document.removeEventListener('visibilitychange', this.onVis)
+    if (!this.options.sharedSkins) {
+      for (const skin of this.skins.values()) void skin.then((t) => t.dispose())
+      this.skins.clear()
+    }
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
   }
 
   private clear() {
@@ -298,7 +316,7 @@ export class ExercisePlayer {
   }
 
   private skinMaterial(map: THREE.Texture) {
-    const material = new THREE.MeshStandardMaterial({ map, color: 0xcad5e1, roughness: 0.6, side: THREE.DoubleSide })
+    const material = new THREE.MeshStandardMaterial({ map, color: 0xcad5e1, roughness: 0.6, side: THREE.FrontSide })
     material.onBeforeCompile = (shader) => {
       for (const [name, uniform] of Object.entries(this.paint)) shader.uniforms['paint_' + name] = uniform
       shader.vertexShader = shader.vertexShader
@@ -366,12 +384,32 @@ export class ExercisePlayer {
     this.options.onFrame?.(this.frame)
   }
 
+  private visibility() {
+    this.hidden = document.hidden
+    if (this.hidden) {
+      cancelAnimationFrame(this.raf)
+      this.raf = 0
+      this.last = 0
+      this.lastDraw = 0
+    } else this.wake()
+  }
+
   private wake() {
+    if (this.hidden) return
+    this.dirty = true
     this.raf ||= requestAnimationFrame((time) => this.tick(time))
   }
 
   private tick(time: number) {
     this.raf = 0
+    if (this.hidden) {
+      this.last = 0
+      return
+    }
+    if (this.lastDraw && time - this.lastDraw < FRAME_MS) {
+      this.raf ||= requestAnimationFrame((next) => this.tick(next))
+      return
+    }
     // A tab in the background must not jump ahead when it comes back.
     const dt = Math.min(1 / 12, this.last ? (time - this.last) / 1000 : 0)
     this.last = time
@@ -409,7 +447,12 @@ export class ExercisePlayer {
       if (stale) this.draw()
       if (this.running && !this.mistake && !this.move) this.controls.update(dt)
     }
-    this.renderer.render(this.scene, this.camera)
+    const spinning = this.running && !this.mistake && !this.move && this.controls.autoRotate
+    if (this.dirty || stale || this.change || this.move || spinning || !this.lastDraw) {
+      this.renderer.render(this.scene, this.camera)
+      this.lastDraw = time
+      this.dirty = false
+    }
     if (this.loaded && (this.running || this.change || this.move)) this.wake()
     else this.last = 0
   }
@@ -492,7 +535,7 @@ function equipment(asset: Asset<Header>) {
   const materials = asset.header.colors.map((color, i) => {
     geometry.addGroup(start, asset.header.counts[i], i)
     start += asset.header.counts[i]
-    return new THREE.MeshStandardMaterial({ color, roughness: 0.6, side: THREE.DoubleSide })
+    return new THREE.MeshStandardMaterial({ color, roughness: 0.6, side: THREE.FrontSide })
   })
   return new THREE.Mesh(geometry, materials)
 }

@@ -88,3 +88,84 @@ test('registrar una serie y exportar sigue funcionando', async ({ page }) => {
   expect(last.exercises[0].sets.length).toBeGreaterThan(0);
   expect(JSON.stringify(last)).not.toContain('wu_torso_');
 });
+
+test('móvil 390×844: visor Torso B reutiliza rigs/texturas, Reintentar, SW y registro', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await startSession(page, 'torso_b');
+
+  await page.evaluate(() => {
+    window.__gymFetches = [];
+    window.__failCatalog = false;
+    const orig = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      const url = String(input && input.url ? input.url : input);
+      window.__gymFetches.push(url);
+      if (window.__failCatalog && url.includes('catalog-subset.json')) return Promise.reject(new Error('catalog fail'));
+      return orig(input, init);
+    };
+  });
+
+  await page.evaluate(() => { window.__failCatalog = true; });
+  await page.locator('.excard [data-a="ex3d"]').first().click();
+  await expect(page.locator('[data-v3d="retry"]')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('#v3dStatus')).toContainText('No se pudo cargar');
+  await page.evaluate(() => { window.__failCatalog = false; });
+  await page.locator('[data-v3d="retry"]').click();
+  await expect(page.locator('#v3dBg')).toHaveAttribute('data-ready', '1', { timeout: 20000 });
+  await page.locator('[data-v3d="close"]').click();
+  await expect(page.locator('#v3dBg')).toHaveCount(0);
+
+  const afterFirst = await page.evaluate(() => window.__gymFetches.filter(u => /\/data\/(rigs|skins)\//.test(u)));
+  expect(afterFirst.length).toBeGreaterThan(0);
+
+  const open3d = async (index) => {
+    await page.locator('.excard [data-a="ex3d"]').nth(index).click();
+    await expect(page.locator('#v3dBg')).toBeVisible();
+    await expect(page.locator('#v3dBg')).toHaveAttribute('data-ready', '1', { timeout: 20000 });
+  };
+  await open3d(1);
+  await page.locator('[data-v3d="close"]').click();
+  await open3d(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#v3dBg')).toHaveCount(0);
+
+  const afterReopen = await page.evaluate(() => window.__gymFetches.filter(u => /\/data\/(rigs|skins)\//.test(u)));
+  const skinFetches = afterReopen.filter(u => u.includes('/data/skins/'));
+  expect(skinFetches.length).toBe(afterFirst.filter(u => u.includes('/data/skins/')).length);
+
+  const sw = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const keys = await caches.keys();
+    const d3 = await caches.open('entreno-3d-v1');
+    const cached3d = (await d3.keys()).map(r => r.url);
+    return { script: reg.active && reg.active.scriptURL, keys, cached3d };
+  });
+  expect(sw.keys).toContain('entreno-v10');
+  expect(sw.keys).toContain('entreno-3d-v1');
+  expect(sw.cached3d.some(u => u.includes('/data/'))).toBeTruthy();
+
+  const card = page.locator('.excard').nth(1);
+  const weight = card.locator('[data-a="inp"][data-f="w"]');
+  const before = await weight.inputValue();
+  await card.locator('[data-a="step"][data-f="w"][data-d="1"]').click();
+  await expect(card.locator('[data-a="inp"][data-f="w"]')).not.toHaveValue(before);
+  await card.locator('.rirrow button').first().click();
+  await expect(page.locator('.excard').nth(1).locator('.setrow.done').first()).toBeVisible();
+  const progress = await page.locator('#sheet .shead .pill.ac').textContent();
+  expect(progress.startsWith('0/')).toBeFalsy();
+
+  const wu = page.locator('#warmupCard');
+  await wu.locator('[data-a="wucheck"]').nth(0).click();
+  await expect(wu).toContainText('Calentamiento articular · 1/5');
+
+  const noteCard = page.locator('.excard').nth(1);
+  await noteCard.locator('[data-a="exnote"]').click();
+  await noteCard.locator('[data-a="exnote-in"]').fill('nota de prueba');
+  await noteCard.locator('[data-a="exnote-in"]').blur();
+  const draft = await page.evaluate(() => localStorage.getItem('gymapp.draft.v1') || '');
+  expect(draft).toContain('nota de prueba');
+
+  expect(errors.filter(e => !/favicon|Download the React/i.test(e))).toEqual([]);
+});
