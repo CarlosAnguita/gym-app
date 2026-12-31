@@ -37,11 +37,11 @@ function clipHeader(file) {
 }
 
 test('versión y caché', () => {
-  assert.equal(L.APP_VERSION, '1.7.2');
+  assert.equal(L.APP_VERSION, '1.7.3');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(sw, /entreno-v11/);
+  assert.match(sw, /entreno-v12/);
   assert.match(sw, /entreno-3d-v1/);
-  assert.doesNotMatch(sw, /entreno-v10/);
+  assert.doesNotMatch(sw, /entreno-v11/);
   assert.doesNotMatch(sw, /Promise\.all\(list\.map/);
   assert.match(sw, /cacheFirst3d/);
   assert.match(sw, /sameOrigin/);
@@ -230,6 +230,139 @@ test('exclude_from_progression en una serie no entra en la sugerencia', () => {
   const hist = L.history('sentadilla_pausa', data.sessions);
   assert.equal(hist[1].ex.sets.length, 3);
   assert.equal(hist[1].ex.sets[0].weight_kg, 90);
+});
+
+function synthPiernaB31() {
+  return {
+    schema_version: 1,
+    sessions: [
+      {
+        id: 's_synth_2026-12-24_pierna_b',
+        date: '2026-12-24T12:00:00+01:00',
+        session_type: 'pierna_b',
+        program_version: 2,
+        exercises: [
+          {
+            exercise_id: 'sentadilla_pausa',
+            name: 'Sentadilla con pausa (2 s)',
+            sets: [synthSet(70, 6, 2), synthSet(70, 6, 2), synthSet(70, 6, 2)]
+          },
+          {
+            exercise_id: 'puente_gluteo_una_pierna',
+            name: 'Puente de glúteo a una pierna',
+            sets: [synthSet(10, 12, 2), synthSet(10, 12, 2), synthSet(10, 12, 2)]
+          }
+        ]
+      },
+      {
+        id: 's_mybv3gdwjza2q',
+        date: '2026-12-31T12:00:00+01:00',
+        session_type: 'pierna_b',
+        program_version: 2,
+        exercises: [
+          {
+            exercise_id: 'sentadilla_pausa',
+            name: 'Sentadilla con pausa (2 s)',
+            sets: [synthSet(72.5, 8, 2), synthSet(72.5, 8, 2), synthSet(72.5, 8, 2), synthSet(72.5, 5, 5)]
+          },
+          {
+            exercise_id: 'puente_gluteo_una_pierna',
+            name: 'Puente de glúteo a una pierna',
+            sets: [synthSet(20, 12, 2), synthSet(20, 12, 2), synthSet(20, 12, 2)]
+          }
+        ]
+      }
+    ],
+    bilbo_seed_history: L.defaultSeed(),
+    settings: {}
+  };
+}
+
+test('Pierna B 31/12: con corrección de la 4.ª serie, sentadilla_pausa sugiere 75 kg 3×6', () => {
+  const raw = synthPiernaB31();
+  const sugRaw = L.suggestFor('sentadilla_pausa', raw.sessions, L.computeBilbo(raw.bilbo_seed_history, raw.sessions));
+  assert.equal(sugRaw.weight, 72.5);
+
+  const data = synthPiernaB31();
+  L.applyCorrections(data);
+  L.normalizeData(data);
+  const squat = data.sessions[1].exercises[0];
+  assert.equal(squat.sets[3].exclude_from_progression, true);
+  assert.equal(squat.sets[3].exclude_from_1rm, true);
+  assert.equal(squat.sets[3].variant, 'sin_pausa');
+  assert.equal(squat.sets[3].weight_kg, 72.5);
+  assert.equal(squat.sets[3].reps, 5);
+  assert.equal(squat.sets[3].e1rm_kg, null);
+  squat.sets.slice(0, 3).forEach(x => {
+    assert.equal(!!x.exclude_from_progression, false);
+    assert.equal(x.weight_kg, 72.5);
+    assert.equal(x.reps, 8);
+  });
+  assert.equal(L.setExclusionNote(squat.sets[3]), 'Sin pausa · no cuenta para la progresión');
+  const hist = L.history('sentadilla_pausa', data.sessions);
+  assert.equal(hist[hist.length - 1].ex.sets.length, 3);
+  const sug = L.suggestFor('sentadilla_pausa', data.sessions, L.computeBilbo(data.bilbo_seed_history, data.sessions));
+  assert.equal(sug.weight, 75);
+  assert.equal(JSON.stringify(sug.reps), JSON.stringify([6, 6, 6]));
+  const vol = L.sessionVolume(data.sessions[1]);
+  assert.equal(vol, 72.5 * 8 + 72.5 * 8 + 72.5 * 8 + 72.5 * 5 + 20 * 12 * 3);
+});
+
+test('puente a una pierna corregido a dos piernas no sugiere 21,5 kg', () => {
+  const raw = synthPiernaB31();
+  const sugRaw = L.suggestFor('puente_gluteo_una_pierna', raw.sessions, L.computeBilbo(raw.bilbo_seed_history, raw.sessions));
+  assert.equal(sugRaw.weight, 21.5);
+
+  const data = synthPiernaB31();
+  L.applyCorrections(data);
+  L.normalizeData(data);
+  const bridge = data.sessions[1].exercises[1];
+  assert.equal(bridge.variant, 'dos_piernas');
+  assert.equal(bridge.exclude_from_progression, true);
+  assert.equal(bridge.exclude_from_1rm, true);
+  assert.equal(L.exclusionNote(bridge), 'Dos piernas · no cuenta para la progresión');
+  bridge.sets.forEach(x => {
+    assert.equal(x.weight_kg, 20);
+    assert.equal(x.reps, 12);
+    assert.equal(x.e1rm_kg, null);
+  });
+  const hist = L.history('puente_gluteo_una_pierna', data.sessions);
+  assert.equal(hist.length, 1);
+  assert.equal(hist[0].session_id, 's_synth_2026-12-24_pierna_b');
+  const sug = L.suggestFor('puente_gluteo_una_pierna', data.sessions, L.computeBilbo(data.bilbo_seed_history, data.sessions));
+  assert.notEqual(sug.weight, 21.5);
+  assert.equal(sug.weight, 11.5);
+});
+
+test('CORRECTIONS de serie es idempotente y no aplica si match no coincide', () => {
+  const data = synthPiernaB31();
+  L.applyCorrections(data);
+  L.normalizeData(data);
+  const once = JSON.stringify(data);
+  L.applyCorrections(data);
+  L.normalizeData(data);
+  assert.equal(JSON.stringify(data), once);
+
+  const mismatch = synthPiernaB31();
+  mismatch.sessions[1].exercises[0].sets[3].reps = 4;
+  L.applyCorrections(mismatch);
+  const fourth = mismatch.sessions[1].exercises[0].sets[3];
+  assert.equal(!!fourth.exclude_from_progression, false);
+  assert.equal(fourth.reps, 4);
+  assert.equal(fourth.weight_kg, 72.5);
+  const sug = L.suggestFor('sentadilla_pausa', mismatch.sessions, L.computeBilbo(mismatch.bilbo_seed_history, mismatch.sessions));
+  assert.equal(sug.weight, 72.5);
+
+  const missing = { schema_version: 1, sessions: [], bilbo_seed_history: L.defaultSeed(), settings: {} };
+  const beforeMissing = JSON.stringify(missing);
+  L.applyCorrections(missing);
+  assert.equal(JSON.stringify(missing), beforeMissing);
+});
+
+test('el stub de import_export y data/corrections.json no están en el repo', () => {
+  assert.equal(fs.existsSync(path.join(root, 'tools/import_export.py')), false);
+  assert.equal(fs.existsSync(path.join(root, 'tests/test_import_export.py')), false);
+  assert.equal(fs.existsSync(path.join(root, 'data/corrections.json')), false);
 });
 
 if (failed) {
