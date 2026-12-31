@@ -160,7 +160,7 @@ body.v3d-open{overflow:hidden}
 <script id="logic">
 (function (root) {
 'use strict';
-var APP_VERSION = '1.7.1';
+var APP_VERSION = '1.7.2';
 var PROGRAM_VERSION = 2;
 var SCHEMA_VERSION = 1;
 var C = { BAR_KG: 15, BAR_INC: 2.5, BAR_MAX: 92.5, DB_MIN: 4, DB_MAX: 40, DB_STEP: 1.5, LASTRE_STEP: 2.5,
@@ -283,10 +283,49 @@ function e1rm(w, reps, rir, exId) {
   return r2(w * (1 + (reps + rr) / 30));
 }
 /* «Hecho con mancuernas» (v1.6): un ejercicio de barra marcado implement: "dumbbells" (o exclude_from_1rm) se guarda tal cual,
-   pero NO cuenta para la progresión de la barra, el 1RM estimado de banca ni los ciclos Bilbo. Mismos criterios que tools/import_export.py. */
+   pero NO cuenta para la progresión de la barra, el 1RM estimado de banca ni los ciclos Bilbo. Mismos criterios que tools/import_export.py.
+   exclude_from_progression (v1.7.2): en el ejercicio o en una serie. Cuenta para el volumen; no para progresión/sugerencia, 1RM estimado ni marcas.
+   variant es informativo (p. ej. "sin_pausa"). */
 function isDumbbells(e) { return !!e && e.implement === 'dumbbells'; }
-function exerciseIgnored(e) { return !!e && (!!e.extra || e.implement === 'dumbbells' || !!e.exclude_from_1rm); }
-function setIgnored(x) { return !!x && (!!x.warmup || !!x.exclude_from_1rm); }
+function exerciseIgnored(e) { return !!e && (!!e.extra || e.implement === 'dumbbells' || !!e.exclude_from_1rm || !!e.exclude_from_progression); }
+function setIgnored(x) { return !!x && (!!x.warmup || !!x.exclude_from_1rm || !!x.exclude_from_progression); }
+function isExcludedFromProgression(e) { return !!e && !!e.exclude_from_progression && !isDumbbells(e); }
+function exclusionNote(e) {
+  if (!isExcludedFromProgression(e)) return '';
+  if (e.variant === 'sin_pausa') return 'Sin pausa · no cuenta para la progresión';
+  return e.correction_note || 'No cuenta para la progresión';
+}
+/* Correcciones integradas: se aplican al cargar localStorage y tras importar/fusionar. Idempotentes; no tocan peso ni repeticiones. */
+var CORRECTIONS = [
+  { session_id: 's_mxrup0yr2tao2', exercise_id: 'sentadilla_pausa', exercise_set: { variant: 'sin_pausa', exclude_from_progression: true, exclude_from_1rm: true, correction_note: 'Hecha sin pausa por error. No cuenta para la progresión ni el 1RM de sentadilla con pausa; sí para el volumen.' } }
+];
+var CORRECTION_SKIP = { weight_kg: 1, reps: 1, seconds: 1, rir: 1, sets: 1, e1rm_kg: 1 };
+function applyPatch(target, patch) {
+  if (!target || !patch) return false;
+  var changed = false;
+  for (var k in patch) {
+    if (!Object.prototype.hasOwnProperty.call(patch, k) || CORRECTION_SKIP[k]) continue;
+    if (target[k] !== patch[k]) { target[k] = patch[k]; changed = true; }
+  }
+  return changed;
+}
+function applyCorrections(data, list) {
+  list = list || CORRECTIONS;
+  if (!data || !Array.isArray(data.sessions) || !list || !list.length) return data;
+  list.forEach(function (c) {
+    if (!c || !c.session_id) return;
+    data.sessions.forEach(function (s) {
+      if (!s || s.id !== c.session_id) return;
+      (s.exercises || []).forEach(function (e) {
+        if (c.exercise_id && e.exercise_id !== c.exercise_id) return;
+        applyPatch(e, c.exercise_set);
+        if (c.set && typeof c.set_index === 'number' && e.sets && e.sets[c.set_index]) applyPatch(e.sets[c.set_index], c.set);
+        if (Array.isArray(c.sets) && e.sets) c.sets.forEach(function (p, i) { if (e.sets[i]) applyPatch(e.sets[i], p); });
+      });
+    });
+  });
+  return data;
+}
 /* Recalcula e1rm_kg de las series guardadas según las reglas vigentes (no toca peso/reps/RIR ni updated_at). */
 function normalizeData(data) {
   (data.bilbo_seed_history || []).forEach(function (sd) { sd.e1rm_kg = null; });
@@ -310,10 +349,16 @@ function latestBenchE1rm(sessions, uptoDate) {
 }
 function floor25(x) { return r2(Math.floor(x / 2.5 + 1e-9) * 2.5); }
 function maxOf(arr) { return arr.reduce(function (m, x) { return x > m ? x : m; }, -Infinity); }
+function countedSets(e) { return (e.sets || []).filter(function (x) { return !setIgnored(x); }); }
 function history(exId, sessions) {
   var out = [];
   sortedSessions(sessions).forEach(function (s) { (s.exercises || []).forEach(function (e) {
-    if (!exerciseIgnored(e) && e.exercise_id === exId && e.sets && e.sets.length) out.push({ date: s.date, session_id: s.id, ex: e, pv: s.program_version || 1 }); }); });
+    if (exerciseIgnored(e) || e.exercise_id !== exId) return;
+    var sets = countedSets(e);
+    if (!sets.length) return;
+    var ex = sets.length === (e.sets || []).length ? e : Object.assign({}, e, { sets: sets });
+    out.push({ date: s.date, session_id: s.id, ex: ex, pv: s.program_version || 1 });
+  }); });
   return out;
 }
 function onGrid(w) { for (var i = 0; i < DB_GRID.length; i++) if (Math.abs(DB_GRID[i] - w) < 1e-6) return true; return false; }
@@ -527,6 +572,7 @@ function isoWeek(date) {
 function exBest(e, def) {
   var bw = 0, bwr = 0, be = null, br = 0;
   (e.sets || []).forEach(function (s) {
+    if (setIgnored(s)) return;
     var v = val(s, def) || 0; if (v > br) br = v;
     if (def.unit !== 's' && s.weight_kg > 0 && s.reps > 0) {
       if (s.weight_kg > bw || (s.weight_kg === bw && s.reps > bwr)) { bw = s.weight_kg; bwr = s.reps; }
@@ -588,6 +634,7 @@ function mergeData(local, inc) {
   var sessions = sortedSessions(Object.keys(map).map(function (k) { return map[k]; }));
   var seed = (local.bilbo_seed_history && local.bilbo_seed_history.length) ? local.bilbo_seed_history : (inc.bilbo_seed_history || defaultSeed());
   var merged = { schema_version: SCHEMA_VERSION, sessions: sessions, bilbo_seed_history: seed, settings: local.settings || {} };
+  applyCorrections(merged);
   return { data: merged, added: added, updated: updated, same: same, invalid: bad };
 }
 function seedPrevious(data, prev, tag) {
@@ -607,7 +654,7 @@ root.GymLogic = { CATALOG: CATALOG, GROUP_OF: GROUP_OF, newExtra: newExtra, last
   r2: r2, fk: fk, e1rm: e1rm, floor25: floor25, history: history, computeBilbo: computeBilbo, suggestFor: suggestFor, buildPlan: buildPlan, nextSessionType: nextSessionType,
   sortedSessions: sortedSessions, sessionVolume: sessionVolume, setVolume: setVolume, isoWeek: isoWeek, weekSummary: weekSummary, exBest: exBest, val: val,
   newId: newId, isoNow: isoNow, ymd: ymd, defaultData: defaultData, defaultSeed: defaultSeed, mergeData: mergeData, validSession: validSession, buildExport: buildExport,
-  seedPrevious: seedPrevious, PROGRAM_VERSION: PROGRAM_VERSION, OVERRIDES: OVERRIDES, dbPart: dbPart, onGrid: onGrid, normalizeData: normalizeData, latestBenchE1rm: latestBenchE1rm, isDumbbells: isDumbbells, exerciseIgnored: exerciseIgnored, setIgnored: setIgnored, stepWeight: stepWeight, platesPerSide: platesPerSide, nextWeight: nextWeight, atCeiling: atCeiling, dbNext: dbNext, dbPrev: dbPrev };
+  seedPrevious: seedPrevious, PROGRAM_VERSION: PROGRAM_VERSION, OVERRIDES: OVERRIDES, dbPart: dbPart, onGrid: onGrid, normalizeData: normalizeData, latestBenchE1rm: latestBenchE1rm, isDumbbells: isDumbbells, exerciseIgnored: exerciseIgnored, setIgnored: setIgnored, isExcludedFromProgression: isExcludedFromProgression, exclusionNote: exclusionNote, CORRECTIONS: CORRECTIONS, applyCorrections: applyCorrections, stepWeight: stepWeight, platesPerSide: platesPerSide, nextWeight: nextWeight, atCeiling: atCeiling, dbNext: dbNext, dbPrev: dbPrev };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 </script>
 <script src="js/exercise-map.js"></script>
@@ -685,6 +732,7 @@ var HIST_TAG = 'previo-2026-12-13', HIST = [];
 try { HIST = JSON.parse(document.getElementById('history-data').textContent); } catch (e) {}
 var seededNow = 0;
 if ((S.settings || {}).history_seeded !== HIST_TAG && HIST.length) seededNow = L.seedPrevious(S, HIST, HIST_TAG);
+L.applyCorrections(S);  /* correcciones integradas (idempotentes); no tocan peso ni repeticiones */
 L.normalizeData(S);  /* recalcula e1rm_kg con las reglas vigentes (series antiguas incluidas) */
 S.settings.program_version = L.PROGRAM_VERSION;
 save();
@@ -953,7 +1001,7 @@ function viewHist() {
       if (open) {
         h += '<div class="hdet">';
         s.exercises.forEach(function (e) { var def = EXS[e.exercise_id] || { unit: 'reps', type: '' };
-          h += '<div class="e"><b>' + esc(e.name) + (e.extra ? ' <span class="pill blue">Extra</span>' : '') + (L.isDumbbells(e) ? ' <span class="pill blue">Mancuernas</span>' : '') + '</b>' + (L.isDumbbells(e) ? '<div class="s">Hecho con mancuernas' + (e.weight_is_total_both_dumbbells ? ' · peso total de las dos' : '') + ' · no cuenta para la progresión de la barra</div>' : '') + '<span class="s">' + (e.skipped ? 'Omitido' : '') + e.sets.map(function (x) { return (def.unit === 's' ? x.seconds + ' s' : fk(x.weight_kg) + '×' + x.reps) + (x.rir != null && (def.type !== 'bilbo' || e.extra) ? ' (' + x.rir + ')' : ''); }).join(' · ') + '</span>' + (e.note ? '<div class="s">📝 ' + esc(e.note) + '</div>' : '') + (e.discomfort && !/^(\w+: )?sin molestias/i.test(e.discomfort) ? '<div class="s">⚠︎ ' + esc(e.discomfort) + '</div>' : '') + '</div>'; });
+          h += '<div class="e"><b>' + esc(e.name) + (e.extra ? ' <span class="pill blue">Extra</span>' : '') + (L.isDumbbells(e) ? ' <span class="pill blue">Mancuernas</span>' : '') + (L.isExcludedFromProgression(e) ? ' <span class="pill warn">' + (e.variant === 'sin_pausa' ? 'Sin pausa' : 'Sin progresión') + '</span>' : '') + '</b>' + (L.isDumbbells(e) ? '<div class="s">Hecho con mancuernas' + (e.weight_is_total_both_dumbbells ? ' · peso total de las dos' : '') + ' · no cuenta para la progresión de la barra</div>' : '') + (L.exclusionNote(e) ? '<div class="s">' + esc(L.exclusionNote(e)) + '</div>' : '') + '<span class="s">' + (e.skipped ? 'Omitido' : '') + e.sets.map(function (x) { return (def.unit === 's' ? x.seconds + ' s' : fk(x.weight_kg) + '×' + x.reps) + (x.rir != null && (def.type !== 'bilbo' || e.extra) ? ' (' + x.rir + ')' : ''); }).join(' · ') + '</span>' + (e.note ? '<div class="s">📝 ' + esc(e.note) + '</div>' : '') + (e.discomfort && !/^(\w+: )?sin molestias/i.test(e.discomfort) ? '<div class="s">⚠︎ ' + esc(e.discomfort) + '</div>' : '') + '</div>'; });
         h += (s.notes ? '<div class="s" style="margin-top:6px">📝 ' + esc(s.notes) + '</div>' : '') + '<div class="sub" style="margin-top:6px">Calentamiento: ' + (s.warmup_done ? 'hecho ✓' : 'no marcado') + ' · RIR entre paréntesis</div><button class="btn danger sm" style="margin-top:10px" data-a="hdel" data-id="' + s.id + '">Borrar sesión</button></div>';
       }
       h += '</div>';
@@ -970,6 +1018,8 @@ function viewHist() {
   var dbl = []; L.sortedSessions(S.sessions).forEach(function (ss) { (ss.exercises || []).forEach(function (ee) { if (ee.exercise_id === UI.exSel && L.isDumbbells(ee) && ee.sets && ee.sets.length) dbl.push({ date: ss.date, ex: ee }); }); });
   var dbNote = '';
   if (dbl.length) dbNote = '<h2>Hecho con mancuernas</h2><div class="card">' + dbl.slice(-8).reverse().map(function (x) { return '<div class="prrow"><div class="a">' + fdate(x.date) + ' <span class="pill blue">Mancuernas</span></div><div class="b">' + x.ex.sets.map(function (q) { return fk(q.weight_kg) + '×' + q.reps; }).join(' · ') + '</div></div>'; }).join('') + '<div class="sub" style="margin-top:6px">Peso total de las dos mancuernas. No cuenta para la progresión de la barra ni para el 1RM.</div></div>';
+  var excl = []; L.sortedSessions(S.sessions).forEach(function (ss) { (ss.exercises || []).forEach(function (ee) { if (ee.exercise_id === UI.exSel && L.isExcludedFromProgression(ee) && ee.sets && ee.sets.length) excl.push({ date: ss.date, ex: ee }); }); });
+  if (excl.length) dbNote += '<h2>Sin progresión</h2><div class="card">' + excl.slice(-8).reverse().map(function (x) { return '<div class="prrow"><div class="a">' + fdate(x.date) + ' <span class="pill warn">' + (x.ex.variant === 'sin_pausa' ? 'Sin pausa' : 'Sin progresión') + '</span></div><div class="b">' + x.ex.sets.map(function (q) { return fk(q.weight_kg) + '×' + q.reps; }).join(' · ') + '</div></div>'; }).join('') + '<div class="sub" style="margin-top:6px">' + esc(L.exclusionNote(excl[excl.length - 1].ex) || 'No cuenta para la progresión') + '. Sí cuenta para el volumen.</div></div>';
   h += '<div class="chips" style="margin-top:12px">' + ms.map(function (m) { return '<button class="chip' + (m[0] === met ? ' on' : '') + '" data-a="metric" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
   var col = met === 'e1rm' ? '#c6f43d' : met === 'weight' ? '#5cc8ff' : '#ffb545';
   h += '<div class="card" style="margin-top:10px">' + (ser.length ? lineChart([{ name: met, color: col, pts: ser.map(function (x) { return { k: x.k, y: met === 'e1rm' ? x.e1rm : met === 'weight' ? (x.weight > 0 ? x.weight : null) : x.top }; }) }]) : '<div class="empty">Sin registros de este ejercicio.</div>') + '</div>';
@@ -1044,7 +1094,7 @@ async function doCopy() {
 function doImport(text) {
   try {
     var inc = JSON.parse(text), r = L.mergeData(S, inc);
-    S = r.data; L.normalizeData(S); save(); render();
+    S = r.data; L.applyCorrections(S); L.normalizeData(S); save(); render();
     toast('Importado: ' + r.added + ' nuevas, ' + r.updated + ' actualizadas, ' + r.same + ' sin cambios' + (r.invalid ? ', ' + r.invalid + ' no válidas' : ''));
   } catch (e) { toast('No se pudo importar: ' + e.message); }
 }

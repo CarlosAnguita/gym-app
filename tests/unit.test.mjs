@@ -37,11 +37,11 @@ function clipHeader(file) {
 }
 
 test('versión y caché', () => {
-  assert.equal(L.APP_VERSION, '1.7.1');
+  assert.equal(L.APP_VERSION, '1.7.2');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(sw, /entreno-v10/);
+  assert.match(sw, /entreno-v11/);
   assert.match(sw, /entreno-3d-v1/);
-  assert.doesNotMatch(sw, /entreno-v9/);
+  assert.doesNotMatch(sw, /entreno-v10/);
   assert.doesNotMatch(sw, /Promise\.all\(list\.map/);
   assert.match(sw, /cacheFirst3d/);
   assert.match(sw, /sameOrigin/);
@@ -130,6 +130,106 @@ test('la app no carga three.js al arrancar', () => {
   assert.match(html, /js\/precache3d.js/);
   assert.match(html, /ensureViewer/);
   assert.match(html, /Descargar todos los modelos 3D/);
+});
+
+function synthSet(weight, reps, rir) {
+  return { weight_kg: weight, reps, seconds: null, rir, e1rm_kg: 1, note: '' };
+}
+
+function synthPiernaB() {
+  return {
+    schema_version: 1,
+    sessions: [
+      {
+        id: 's_synth_2026-12-10_pierna_b',
+        date: '2026-12-10T12:00:00+01:00',
+        session_type: 'pierna_b',
+        program_version: 1,
+        exercises: [{
+          exercise_id: 'sentadilla_pausa',
+          name: 'Sentadilla con pausa (2 s)',
+          sets: [synthSet(65, 7, 2), synthSet(70, 7, 2), synthSet(70, 7, 2), synthSet(70, 8, 1)]
+        }]
+      },
+      {
+        id: 's_mxrup0yr2tao2',
+        date: '2026-12-17T12:00:00+01:00',
+        session_type: 'pierna_b',
+        program_version: 2,
+        exercises: [{
+          exercise_id: 'sentadilla_pausa',
+          name: 'Sentadilla con pausa (2 s)',
+          sets: [synthSet(90, 6, 2), synthSet(90, 6, 2), synthSet(90, 7, 2), synthSet(85, 7, 2)]
+        }]
+      }
+    ],
+    bilbo_seed_history: L.defaultSeed(),
+    settings: {}
+  };
+}
+
+test('sin corrección, sentadilla_pausa del 17/12 sugiere 92,5 kg', () => {
+  const data = synthPiernaB();
+  const sug = L.suggestFor('sentadilla_pausa', data.sessions, L.computeBilbo(data.bilbo_seed_history, data.sessions));
+  assert.equal(sug.weight, 92.5);
+});
+
+test('con exclude_from_progression, sentadilla_pausa vuelve a 72,5 kg 3×6', () => {
+  const data = synthPiernaB();
+  L.applyCorrections(data);
+  L.normalizeData(data);
+  const marked = data.sessions[1].exercises[0];
+  assert.equal(marked.variant, 'sin_pausa');
+  assert.equal(marked.exclude_from_progression, true);
+  assert.equal(marked.exclude_from_1rm, true);
+  assert.equal(L.exerciseIgnored(marked), true);
+  assert.equal(L.exclusionNote(marked), 'Sin pausa · no cuenta para la progresión');
+  marked.sets.forEach(x => {
+    assert.equal(x.e1rm_kg, null);
+    assert.equal(x.weight_kg === 90 || x.weight_kg === 85, true);
+  });
+  assert.equal(JSON.stringify(marked.sets.map(x => x.reps)), JSON.stringify([6, 6, 7, 7]));
+  const hist = L.history('sentadilla_pausa', data.sessions);
+  assert.equal(hist.length, 1);
+  assert.equal(hist[0].session_id, 's_synth_2026-12-10_pierna_b');
+  const sug = L.suggestFor('sentadilla_pausa', data.sessions, L.computeBilbo(data.bilbo_seed_history, data.sessions));
+  assert.equal(sug.weight, 72.5);
+  assert.equal(JSON.stringify(sug.reps), JSON.stringify([6, 6, 6]));
+  const vol = L.sessionVolume(data.sessions[1]);
+  assert.equal(vol, 90 * 6 + 90 * 6 + 90 * 7 + 85 * 7);
+});
+
+test('CORRECTIONS es idempotente y no actúa si falta la sesión', () => {
+  const missing = { schema_version: 1, sessions: [], bilbo_seed_history: L.defaultSeed(), settings: {} };
+  const beforeMissing = JSON.stringify(missing);
+  L.applyCorrections(missing);
+  L.applyCorrections(missing);
+  assert.equal(JSON.stringify(missing), beforeMissing);
+
+  const data = synthPiernaB();
+  L.applyCorrections(data);
+  L.normalizeData(data);
+  const once = JSON.stringify(data);
+  L.applyCorrections(data);
+  L.normalizeData(data);
+  assert.equal(JSON.stringify(data), once);
+
+  const merged = L.mergeData(
+    { schema_version: 1, sessions: [], bilbo_seed_history: L.defaultSeed(), settings: {} },
+    synthPiernaB()
+  );
+  const again = L.mergeData(merged.data, synthPiernaB());
+  assert.equal(again.data.sessions.find(s => s.id === 's_mxrup0yr2tao2').exercises[0].exclude_from_progression, true);
+  assert.equal(again.data.sessions.find(s => s.id === 's_mxrup0yr2tao2').exercises[0].sets[0].weight_kg, 90);
+});
+
+test('exclude_from_progression en una serie no entra en la sugerencia', () => {
+  const data = synthPiernaB();
+  data.sessions[1].exercises[0].sets[0].exclude_from_progression = true;
+  data.sessions[1].id = 's_synth_other';
+  const hist = L.history('sentadilla_pausa', data.sessions);
+  assert.equal(hist[1].ex.sets.length, 3);
+  assert.equal(hist[1].ex.sets[0].weight_kg, 90);
 });
 
 if (failed) {
