@@ -131,6 +131,90 @@ test('historial sintético: sentadilla sin pausa no progresa y sugiere 72,5 kg',
   await expect(page.locator('body')).toContainText('72,5');
 });
 
+test('historial sintético: Pierna B 31/12 corrige puente y 4.ª serie de sentadilla', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const set = (weight, reps, rir) => ({ weight_kg: weight, reps, seconds: null, rir, e1rm_kg: 1, note: '' });
+    localStorage.setItem('gymapp.data.v1', JSON.stringify({
+      schema_version: 1,
+      settings: { history_seeded: 'previo-2026-12-13' },
+      bilbo_seed_history: [{ date: null, weight_kg: 50, reps: 32, rir: 0, note: 'seed' }],
+      sessions: [
+        {
+          id: 's_synth_2026-12-24_pierna_b',
+          date: '2026-12-24T12:00:00+01:00',
+          session_type: 'pierna_b',
+          program_version: 2,
+          volume_kg: 1620,
+          exercises: [
+            {
+              exercise_id: 'sentadilla_pausa',
+              name: 'Sentadilla con pausa (2 s)',
+              sets: [set(70, 6, 2), set(70, 6, 2), set(70, 6, 2)]
+            },
+            {
+              exercise_id: 'puente_gluteo_una_pierna',
+              name: 'Puente de glúteo a una pierna',
+              sets: [set(10, 12, 2), set(10, 12, 2), set(10, 12, 2)]
+            }
+          ]
+        },
+        {
+          id: 's_mybv3gdwjza2q',
+          date: '2026-12-31T12:00:00+01:00',
+          session_type: 'pierna_b',
+          program_version: 2,
+          volume_kg: 2822.5,
+          exercises: [
+            {
+              exercise_id: 'sentadilla_pausa',
+              name: 'Sentadilla con pausa (2 s)',
+              sets: [set(72.5, 8, 2), set(72.5, 8, 2), set(72.5, 8, 2), set(72.5, 5, 5)]
+            },
+            {
+              exercise_id: 'puente_gluteo_una_pierna',
+              name: 'Puente de glúteo a una pierna',
+              sets: [set(20, 12, 2), set(20, 12, 2), set(20, 12, 2)]
+            }
+          ]
+        }
+      ]
+    }));
+  });
+  await page.reload();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('gymapp.data.v1')));
+  const sess = stored.sessions.find(s => s.id === 's_mybv3gdwjza2q');
+  const squat = sess.exercises.find(e => e.exercise_id === 'sentadilla_pausa');
+  const bridge = sess.exercises.find(e => e.exercise_id === 'puente_gluteo_una_pierna');
+  expect(squat.sets[3].exclude_from_progression).toBe(true);
+  expect(squat.sets[3].weight_kg).toBe(72.5);
+  expect(squat.sets[3].reps).toBe(5);
+  expect(squat.sets.slice(0, 3).every(s => !s.exclude_from_progression)).toBeTruthy();
+  expect(bridge.exclude_from_progression).toBe(true);
+  expect(bridge.variant).toBe('dos_piernas');
+  expect(bridge.sets.map(s => s.weight_kg)).toEqual([20, 20, 20]);
+
+  await page.locator('[data-a="tab"][data-t="hist"]').click();
+  await page.locator('[data-a="hexp"][data-id="s_mybv3gdwjza2q"]').click();
+  await expect(page.getByText('Dos piernas · no cuenta para la progresión')).toBeVisible();
+  await expect(page.getByText('72,5×5 (5) · Sin pausa')).toBeVisible();
+  await expect(page.getByText('Sin pausa · no cuenta para la progresión')).toBeVisible();
+
+  await page.locator('[data-a="seg"][data-s="progreso"]').click();
+  await page.locator('[data-a="exsel"]').selectOption('puente_gluteo_una_pierna');
+  await expect(page.getByText('Dos piernas · no cuenta para la progresión')).toBeVisible();
+  await page.locator('[data-a="exsel"]').selectOption('sentadilla_pausa');
+  await expect(page.getByText('Sin pausa · no cuenta para la progresión')).toBeVisible();
+  await expect(page.locator('.prrow').filter({ hasText: '72,5×5' })).toBeVisible();
+
+  await page.locator('[data-a="tab"][data-t="hoy"]').click();
+  await page.locator('[data-a="pick"][data-t="pierna_b"]').click();
+  await expect(page.locator('body')).toContainText('75');
+  await expect(page.locator('body')).toContainText('11,5');
+});
+
 test('registrar una serie y exportar sigue funcionando', async ({ page }) => {
   await startSession(page, 'torso_a');
   await page.locator('.rirrow button').first().click();
@@ -199,7 +283,7 @@ test('móvil 390×844: visor Torso B reutiliza rigs/texturas, Reintentar, SW y r
     const cached3d = (await d3.keys()).map(r => r.url);
     return { script: reg.active && reg.active.scriptURL, keys, cached3d };
   });
-  expect(sw.keys).toContain('entreno-v11');
+  expect(sw.keys).toContain('entreno-v12');
   expect(sw.keys).toContain('entreno-3d-v1');
   expect(sw.cached3d.some(u => u.includes('/data/'))).toBeTruthy();
 

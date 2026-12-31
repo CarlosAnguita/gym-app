@@ -160,7 +160,7 @@ body.v3d-open{overflow:hidden}
 <script id="logic">
 (function (root) {
 'use strict';
-var APP_VERSION = '1.7.2';
+var APP_VERSION = '1.7.3';
 var PROGRAM_VERSION = 2;
 var SCHEMA_VERSION = 1;
 var C = { BAR_KG: 15, BAR_INC: 2.5, BAR_MAX: 92.5, DB_MIN: 4, DB_MAX: 40, DB_STEP: 1.5, LASTRE_STEP: 2.5,
@@ -283,21 +283,38 @@ function e1rm(w, reps, rir, exId) {
   return r2(w * (1 + (reps + rr) / 30));
 }
 /* «Hecho con mancuernas» (v1.6): un ejercicio de barra marcado implement: "dumbbells" (o exclude_from_1rm) se guarda tal cual,
-   pero NO cuenta para la progresión de la barra, el 1RM estimado de banca ni los ciclos Bilbo. Mismos criterios que tools/import_export.py.
+   pero NO cuenta para la progresión de la barra, el 1RM estimado de banca ni los ciclos Bilbo.
    exclude_from_progression (v1.7.2): en el ejercicio o en una serie. Cuenta para el volumen; no para progresión/sugerencia, 1RM estimado ni marcas.
-   variant es informativo (p. ej. "sin_pausa"). */
+   variant es informativo (p. ej. "sin_pausa", "dos_piernas"). */
 function isDumbbells(e) { return !!e && e.implement === 'dumbbells'; }
 function exerciseIgnored(e) { return !!e && (!!e.extra || e.implement === 'dumbbells' || !!e.exclude_from_1rm || !!e.exclude_from_progression); }
 function setIgnored(x) { return !!x && (!!x.warmup || !!x.exclude_from_1rm || !!x.exclude_from_progression); }
 function isExcludedFromProgression(e) { return !!e && !!e.exclude_from_progression && !isDumbbells(e); }
+function isSetExcludedFromProgression(x) { return !!x && !!x.exclude_from_progression; }
+function exclusionPill(e) {
+  if (!e) return 'Sin progresión';
+  if (e.variant === 'sin_pausa') return 'Sin pausa';
+  if (e.variant === 'dos_piernas') return 'Dos piernas';
+  return 'Sin progresión';
+}
 function exclusionNote(e) {
   if (!isExcludedFromProgression(e)) return '';
   if (e.variant === 'sin_pausa') return 'Sin pausa · no cuenta para la progresión';
+  if (e.variant === 'dos_piernas') return 'Dos piernas · no cuenta para la progresión';
   return e.correction_note || 'No cuenta para la progresión';
 }
-/* Correcciones integradas: se aplican al cargar localStorage y tras importar/fusionar. Idempotentes; no tocan peso ni repeticiones. */
+function setExclusionNote(x) {
+  if (!isSetExcludedFromProgression(x)) return '';
+  if (x.variant === 'sin_pausa') return 'Sin pausa · no cuenta para la progresión';
+  if (x.variant === 'dos_piernas') return 'Dos piernas · no cuenta para la progresión';
+  return x.correction_note || 'No cuenta para la progresión';
+}
+/* Correcciones integradas: se aplican al cargar localStorage y tras importar/fusionar. Idempotentes; no tocan peso ni repeticiones.
+   Series: { index, match: { weight_kg, reps }, set: {…} }. Si match no coincide, no se aplica. */
 var CORRECTIONS = [
-  { session_id: 's_mxrup0yr2tao2', exercise_id: 'sentadilla_pausa', exercise_set: { variant: 'sin_pausa', exclude_from_progression: true, exclude_from_1rm: true, correction_note: 'Hecha sin pausa por error. No cuenta para la progresión ni el 1RM de sentadilla con pausa; sí para el volumen.' } }
+  { session_id: 's_mxrup0yr2tao2', exercise_id: 'sentadilla_pausa', exercise_set: { variant: 'sin_pausa', exclude_from_progression: true, exclude_from_1rm: true, correction_note: 'Hecha sin pausa por error. No cuenta para la progresión ni el 1RM de sentadilla con pausa; sí para el volumen.' } },
+  { session_id: 's_mybv3gdwjza2q', exercise_id: 'puente_gluteo_una_pierna', exercise_set: { variant: 'dos_piernas', exclude_from_progression: true, exclude_from_1rm: true, correction_note: 'Hecho a dos piernas. No cuenta para la progresión del puente a una pierna; sí para el volumen.' } },
+  { session_id: 's_mybv3gdwjza2q', exercise_id: 'sentadilla_pausa', sets: [{ index: 3, match: { weight_kg: 72.5, reps: 5 }, set: { exclude_from_progression: true, exclude_from_1rm: true, variant: 'sin_pausa', correction_note: 'Serie extra sin parada; no cuenta para la progresión.' } }] }
 ];
 var CORRECTION_SKIP = { weight_kg: 1, reps: 1, seconds: 1, rir: 1, sets: 1, e1rm_kg: 1 };
 function applyPatch(target, patch) {
@@ -308,6 +325,12 @@ function applyPatch(target, patch) {
     if (target[k] !== patch[k]) { target[k] = patch[k]; changed = true; }
   }
   return changed;
+}
+function setMatches(workoutSet, match) {
+  if (!match) return true;
+  if (match.weight_kg != null && workoutSet.weight_kg !== match.weight_kg) return false;
+  if (match.reps != null && workoutSet.reps !== match.reps) return false;
+  return true;
 }
 function applyCorrections(data, list) {
   list = list || CORRECTIONS;
@@ -320,7 +343,15 @@ function applyCorrections(data, list) {
         if (c.exercise_id && e.exercise_id !== c.exercise_id) return;
         applyPatch(e, c.exercise_set);
         if (c.set && typeof c.set_index === 'number' && e.sets && e.sets[c.set_index]) applyPatch(e.sets[c.set_index], c.set);
-        if (Array.isArray(c.sets) && e.sets) c.sets.forEach(function (p, i) { if (e.sets[i]) applyPatch(e.sets[i], p); });
+        if (Array.isArray(c.sets) && e.sets) c.sets.forEach(function (p, i) {
+          if (!p) return;
+          if (typeof p.index === 'number' && p.set) {
+            var target = e.sets[p.index];
+            if (target && setMatches(target, p.match)) applyPatch(target, p.set);
+            return;
+          }
+          if (e.sets[i]) applyPatch(e.sets[i], p);
+        });
       });
     });
   });
@@ -654,7 +685,7 @@ root.GymLogic = { CATALOG: CATALOG, GROUP_OF: GROUP_OF, newExtra: newExtra, last
   r2: r2, fk: fk, e1rm: e1rm, floor25: floor25, history: history, computeBilbo: computeBilbo, suggestFor: suggestFor, buildPlan: buildPlan, nextSessionType: nextSessionType,
   sortedSessions: sortedSessions, sessionVolume: sessionVolume, setVolume: setVolume, isoWeek: isoWeek, weekSummary: weekSummary, exBest: exBest, val: val,
   newId: newId, isoNow: isoNow, ymd: ymd, defaultData: defaultData, defaultSeed: defaultSeed, mergeData: mergeData, validSession: validSession, buildExport: buildExport,
-  seedPrevious: seedPrevious, PROGRAM_VERSION: PROGRAM_VERSION, OVERRIDES: OVERRIDES, dbPart: dbPart, onGrid: onGrid, normalizeData: normalizeData, latestBenchE1rm: latestBenchE1rm, isDumbbells: isDumbbells, exerciseIgnored: exerciseIgnored, setIgnored: setIgnored, isExcludedFromProgression: isExcludedFromProgression, exclusionNote: exclusionNote, CORRECTIONS: CORRECTIONS, applyCorrections: applyCorrections, stepWeight: stepWeight, platesPerSide: platesPerSide, nextWeight: nextWeight, atCeiling: atCeiling, dbNext: dbNext, dbPrev: dbPrev };
+  seedPrevious: seedPrevious, PROGRAM_VERSION: PROGRAM_VERSION, OVERRIDES: OVERRIDES, dbPart: dbPart, onGrid: onGrid, normalizeData: normalizeData, latestBenchE1rm: latestBenchE1rm, isDumbbells: isDumbbells, exerciseIgnored: exerciseIgnored, setIgnored: setIgnored, isExcludedFromProgression: isExcludedFromProgression, isSetExcludedFromProgression: isSetExcludedFromProgression, exclusionPill: exclusionPill, exclusionNote: exclusionNote, setExclusionNote: setExclusionNote, CORRECTIONS: CORRECTIONS, applyCorrections: applyCorrections, stepWeight: stepWeight, platesPerSide: platesPerSide, nextWeight: nextWeight, atCeiling: atCeiling, dbNext: dbNext, dbPrev: dbPrev };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 </script>
 <script src="js/exercise-map.js"></script>
@@ -1001,7 +1032,7 @@ function viewHist() {
       if (open) {
         h += '<div class="hdet">';
         s.exercises.forEach(function (e) { var def = EXS[e.exercise_id] || { unit: 'reps', type: '' };
-          h += '<div class="e"><b>' + esc(e.name) + (e.extra ? ' <span class="pill blue">Extra</span>' : '') + (L.isDumbbells(e) ? ' <span class="pill blue">Mancuernas</span>' : '') + (L.isExcludedFromProgression(e) ? ' <span class="pill warn">' + (e.variant === 'sin_pausa' ? 'Sin pausa' : 'Sin progresión') + '</span>' : '') + '</b>' + (L.isDumbbells(e) ? '<div class="s">Hecho con mancuernas' + (e.weight_is_total_both_dumbbells ? ' · peso total de las dos' : '') + ' · no cuenta para la progresión de la barra</div>' : '') + (L.exclusionNote(e) ? '<div class="s">' + esc(L.exclusionNote(e)) + '</div>' : '') + '<span class="s">' + (e.skipped ? 'Omitido' : '') + e.sets.map(function (x) { return (def.unit === 's' ? x.seconds + ' s' : fk(x.weight_kg) + '×' + x.reps) + (x.rir != null && (def.type !== 'bilbo' || e.extra) ? ' (' + x.rir + ')' : ''); }).join(' · ') + '</span>' + (e.note ? '<div class="s">📝 ' + esc(e.note) + '</div>' : '') + (e.discomfort && !/^(\w+: )?sin molestias/i.test(e.discomfort) ? '<div class="s">⚠︎ ' + esc(e.discomfort) + '</div>' : '') + '</div>'; });
+          h += '<div class="e"><b>' + esc(e.name) + (e.extra ? ' <span class="pill blue">Extra</span>' : '') + (L.isDumbbells(e) ? ' <span class="pill blue">Mancuernas</span>' : '') + (L.isExcludedFromProgression(e) ? ' <span class="pill warn">' + esc(L.exclusionPill(e)) + '</span>' : '') + '</b>' + (L.isDumbbells(e) ? '<div class="s">Hecho con mancuernas' + (e.weight_is_total_both_dumbbells ? ' · peso total de las dos' : '') + ' · no cuenta para la progresión de la barra</div>' : '') + (L.exclusionNote(e) ? '<div class="s">' + esc(L.exclusionNote(e)) + '</div>' : '') + '<span class="s">' + (e.skipped ? 'Omitido' : '') + e.sets.map(function (x) { var t = (def.unit === 's' ? x.seconds + ' s' : fk(x.weight_kg) + '×' + x.reps) + (x.rir != null && (def.type !== 'bilbo' || e.extra) ? ' (' + x.rir + ')' : ''); if (!L.isExcludedFromProgression(e) && L.isSetExcludedFromProgression(x)) t += ' · ' + L.exclusionPill(x); return t; }).join(' · ') + '</span>' + (!L.isExcludedFromProgression(e) ? e.sets.filter(function (x) { return L.isSetExcludedFromProgression(x); }).map(function (x) { return '<div class="s">' + esc(L.setExclusionNote(x)) + '</div>'; }).join('') : '') + (e.note ? '<div class="s">📝 ' + esc(e.note) + '</div>' : '') + (e.discomfort && !/^(\w+: )?sin molestias/i.test(e.discomfort) ? '<div class="s">⚠︎ ' + esc(e.discomfort) + '</div>' : '') + '</div>'; });
         h += (s.notes ? '<div class="s" style="margin-top:6px">📝 ' + esc(s.notes) + '</div>' : '') + '<div class="sub" style="margin-top:6px">Calentamiento: ' + (s.warmup_done ? 'hecho ✓' : 'no marcado') + ' · RIR entre paréntesis</div><button class="btn danger sm" style="margin-top:10px" data-a="hdel" data-id="' + s.id + '">Borrar sesión</button></div>';
       }
       h += '</div>';
@@ -1018,8 +1049,13 @@ function viewHist() {
   var dbl = []; L.sortedSessions(S.sessions).forEach(function (ss) { (ss.exercises || []).forEach(function (ee) { if (ee.exercise_id === UI.exSel && L.isDumbbells(ee) && ee.sets && ee.sets.length) dbl.push({ date: ss.date, ex: ee }); }); });
   var dbNote = '';
   if (dbl.length) dbNote = '<h2>Hecho con mancuernas</h2><div class="card">' + dbl.slice(-8).reverse().map(function (x) { return '<div class="prrow"><div class="a">' + fdate(x.date) + ' <span class="pill blue">Mancuernas</span></div><div class="b">' + x.ex.sets.map(function (q) { return fk(q.weight_kg) + '×' + q.reps; }).join(' · ') + '</div></div>'; }).join('') + '<div class="sub" style="margin-top:6px">Peso total de las dos mancuernas. No cuenta para la progresión de la barra ni para el 1RM.</div></div>';
-  var excl = []; L.sortedSessions(S.sessions).forEach(function (ss) { (ss.exercises || []).forEach(function (ee) { if (ee.exercise_id === UI.exSel && L.isExcludedFromProgression(ee) && ee.sets && ee.sets.length) excl.push({ date: ss.date, ex: ee }); }); });
-  if (excl.length) dbNote += '<h2>Sin progresión</h2><div class="card">' + excl.slice(-8).reverse().map(function (x) { return '<div class="prrow"><div class="a">' + fdate(x.date) + ' <span class="pill warn">' + (x.ex.variant === 'sin_pausa' ? 'Sin pausa' : 'Sin progresión') + '</span></div><div class="b">' + x.ex.sets.map(function (q) { return fk(q.weight_kg) + '×' + q.reps; }).join(' · ') + '</div></div>'; }).join('') + '<div class="sub" style="margin-top:6px">' + esc(L.exclusionNote(excl[excl.length - 1].ex) || 'No cuenta para la progresión') + '. Sí cuenta para el volumen.</div></div>';
+  var excl = []; L.sortedSessions(S.sessions).forEach(function (ss) { (ss.exercises || []).forEach(function (ee) {
+    if (ee.exercise_id !== UI.exSel || !ee.sets || !ee.sets.length) return;
+    if (L.isExcludedFromProgression(ee)) { excl.push({ date: ss.date, pill: L.exclusionPill(ee), note: L.exclusionNote(ee), sets: ee.sets }); return; }
+    var skipped = ee.sets.filter(function (q) { return L.isSetExcludedFromProgression(q); });
+    if (skipped.length) excl.push({ date: ss.date, pill: L.exclusionPill(skipped[0]), note: L.setExclusionNote(skipped[0]), sets: skipped });
+  }); });
+  if (excl.length) dbNote += '<h2>Sin progresión</h2><div class="card">' + excl.slice(-8).reverse().map(function (x) { return '<div class="prrow"><div class="a">' + fdate(x.date) + ' <span class="pill warn">' + esc(x.pill) + '</span></div><div class="b">' + x.sets.map(function (q) { return fk(q.weight_kg) + '×' + q.reps; }).join(' · ') + '</div></div>'; }).join('') + '<div class="sub" style="margin-top:6px">' + esc(excl[excl.length - 1].note || 'No cuenta para la progresión') + '. Sí cuenta para el volumen.</div></div>';
   h += '<div class="chips" style="margin-top:12px">' + ms.map(function (m) { return '<button class="chip' + (m[0] === met ? ' on' : '') + '" data-a="metric" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
   var col = met === 'e1rm' ? '#c6f43d' : met === 'weight' ? '#5cc8ff' : '#ffb545';
   h += '<div class="card" style="margin-top:10px">' + (ser.length ? lineChart([{ name: met, color: col, pts: ser.map(function (x) { return { k: x.k, y: met === 'e1rm' ? x.e1rm : met === 'weight' ? (x.weight > 0 ? x.weight : null) : x.top }; }) }]) : '<div class="empty">Sin registros de este ejercicio.</div>') + '</div>';
