@@ -74,6 +74,63 @@ test('cierre del modal 3D con × y clic fuera', async ({ page }) => {
   await expect(page.locator('#v3dBg')).toHaveCount(0);
 });
 
+test('historial sintético: sentadilla sin pausa no progresa y sugiere 72,5 kg', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const set = (weight, reps, rir) => ({ weight_kg: weight, reps, seconds: null, rir, e1rm_kg: 1, note: '' });
+    localStorage.setItem('gymapp.data.v1', JSON.stringify({
+      schema_version: 1,
+      settings: { history_seeded: 'previo-2026-12-13' },
+      bilbo_seed_history: [{ date: null, weight_kg: 50, reps: 32, rir: 0, note: 'seed' }],
+      sessions: [
+        {
+          id: 's_synth_2026-12-10_pierna_b',
+          date: '2026-12-10T12:00:00+01:00',
+          session_type: 'pierna_b',
+          program_version: 1,
+          volume_kg: 1925,
+          exercises: [{
+            exercise_id: 'sentadilla_pausa',
+            name: 'Sentadilla con pausa (2 s)',
+            sets: [set(65, 7, 2), set(70, 7, 2), set(70, 7, 2), set(70, 8, 1)]
+          }]
+        },
+        {
+          id: 's_mxrup0yr2tao2',
+          date: '2026-12-17T12:00:00+01:00',
+          session_type: 'pierna_b',
+          program_version: 2,
+          volume_kg: 2305,
+          exercises: [{
+            exercise_id: 'sentadilla_pausa',
+            name: 'Sentadilla con pausa (2 s)',
+            sets: [set(90, 6, 2), set(90, 6, 2), set(90, 7, 2), set(85, 7, 2)]
+          }]
+        }
+      ]
+    }));
+  });
+  await page.reload();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('gymapp.data.v1')));
+  const marked = stored.sessions.find(s => s.id === 's_mxrup0yr2tao2').exercises[0];
+  expect(marked.exclude_from_progression).toBe(true);
+  expect(marked.sets.every(s => s.e1rm_kg == null)).toBeTruthy();
+  expect(marked.sets.map(s => s.weight_kg)).toEqual([90, 90, 90, 85]);
+
+  await page.locator('[data-a="tab"][data-t="hist"]').click();
+  await page.locator('[data-a="hexp"][data-id="s_mxrup0yr2tao2"]').click();
+  await expect(page.getByText('Sin pausa · no cuenta para la progresión')).toBeVisible();
+  await page.locator('[data-a="seg"][data-s="progreso"]').click();
+  await page.locator('[data-a="exsel"]').selectOption('sentadilla_pausa');
+  await expect(page.getByText('Sin pausa · no cuenta para la progresión')).toBeVisible();
+
+  await page.locator('[data-a="tab"][data-t="hoy"]').click();
+  await page.locator('[data-a="pick"][data-t="pierna_b"]').click();
+  await expect(page.locator('body')).toContainText('72,5');
+});
+
 test('registrar una serie y exportar sigue funcionando', async ({ page }) => {
   await startSession(page, 'torso_a');
   await page.locator('.rirrow button').first().click();
@@ -142,7 +199,7 @@ test('móvil 390×844: visor Torso B reutiliza rigs/texturas, Reintentar, SW y r
     const cached3d = (await d3.keys()).map(r => r.url);
     return { script: reg.active && reg.active.scriptURL, keys, cached3d };
   });
-  expect(sw.keys).toContain('entreno-v10');
+  expect(sw.keys).toContain('entreno-v11');
   expect(sw.keys).toContain('entreno-3d-v1');
   expect(sw.cached3d.some(u => u.includes('/data/'))).toBeTruthy();
 

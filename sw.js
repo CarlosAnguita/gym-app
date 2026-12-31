@@ -3,7 +3,7 @@
 // Assets del shell: caché primero y actualiza en segundo plano.
 // Assets 3D (/data/...): si están en caché se devuelven sin red ni reescritura.
 // La precarga 3D no ocurre al activar: la app pide solo la sesión activa (o «descargar todos»).
-const SHELL = 'entreno-v10';
+const SHELL = 'entreno-v11';
 const CACHE_3D = 'entreno-3d-v1';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon.svg', './apple-touch-icon.png',
   './js/exercise-map.js', './js/warmup.js', './js/viewer3d.js', './js/precache3d.js', './js/precache-3d.json',
